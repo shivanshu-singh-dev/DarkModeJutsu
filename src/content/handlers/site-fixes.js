@@ -163,13 +163,25 @@ export const SITE_FIXES = {
 
 /**
  * Returns curated dark mode CSS rules for a given hostname if available.
+ * Checks remote community cache first, falling back to bundled fixes.
  * @param {string} hostname
+ * @param {Object<string, string>} [remoteFixes] - Optional remote fixes map from storage.
  * @returns {string|null}
  */
-export function getSiteFixCSS(hostname) {
+export function getSiteFixCSS(hostname, remoteFixes = null) {
   if (!hostname) return null;
   const cleanHost = hostname.replace(/^www\./, '').toLowerCase();
 
+  // 1. Check remote fixes cache first
+  if (remoteFixes && typeof remoteFixes === 'object') {
+    for (const [domain, css] of Object.entries(remoteFixes)) {
+      if (cleanHost === domain || cleanHost.endsWith('.' + domain)) {
+        return css;
+      }
+    }
+  }
+
+  // 2. Fall back to bundled fixes
   for (const [domain, css] of Object.entries(SITE_FIXES)) {
     if (cleanHost === domain || cleanHost.endsWith('.' + domain)) {
       return css;

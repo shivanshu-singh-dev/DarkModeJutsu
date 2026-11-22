@@ -3,6 +3,7 @@
  */
 
 import { getSettings, saveSettings, setSiteOverride, removeSiteOverride, saveCustomTheme, getCustomCss, saveCustomCss } from '../shared/storage.js';
+import { getRemoteFixesCache } from '../shared/remote-fixes.js';
 import { MESSAGES, DEFAULTS } from '../shared/constants.js';
 
 let currentSettings = { ...DEFAULTS };
@@ -17,6 +18,9 @@ const tabPanes = document.querySelectorAll('.tab-pane');
 const defaultEngine = document.getElementById('defaultEngine');
 const defaultTheme = document.getElementById('defaultTheme');
 const defaultDimImages = document.getElementById('defaultDimImages');
+const autoSyncCommunityFixes = document.getElementById('autoSyncCommunityFixes');
+const fixesSyncStatus = document.getElementById('fixesSyncStatus');
+const btnSyncFixesNow = document.getElementById('btnSyncFixesNow');
 
 // Custom Theme Studio
 const pickerBg = document.getElementById('pickerBg');
@@ -116,6 +120,10 @@ async function loadAllSettings() {
   defaultEngine.value = currentSettings.engine;
   defaultTheme.value = currentSettings.theme;
   defaultDimImages.checked = !!currentSettings.dimImages;
+  if (autoSyncCommunityFixes) {
+    autoSyncCommunityFixes.checked = currentSettings.autoSyncCommunityFixes !== false;
+  }
+  await updateFixesSyncStatus();
 
   // 2. Custom Theme
   const custom = currentSettings.customThemes?.custom;
@@ -158,6 +166,48 @@ defaultTheme.addEventListener('change', async () => {
 defaultDimImages.addEventListener('change', async () => {
   await saveSettings({ dimImages: defaultDimImages.checked });
 });
+
+if (autoSyncCommunityFixes) {
+  autoSyncCommunityFixes.addEventListener('change', async () => {
+    await saveSettings({ autoSyncCommunityFixes: autoSyncCommunityFixes.checked });
+  });
+}
+
+async function updateFixesSyncStatus() {
+  if (!fixesSyncStatus) return;
+  try {
+    const cache = await getRemoteFixesCache();
+    const count = Object.keys(cache.fixes || {}).length;
+    if (count > 0 && cache.lastSync) {
+      const dateStr = new Date(cache.lastSync).toLocaleString();
+      fixesSyncStatus.textContent = `${count} community rules cached (Last sync: ${dateStr})`;
+    } else {
+      fixesSyncStatus.textContent = 'Using bundled site fixes (No remote sync yet)';
+    }
+  } catch {
+    fixesSyncStatus.textContent = 'Using bundled site fixes';
+  }
+}
+
+if (btnSyncFixesNow) {
+  btnSyncFixesNow.addEventListener('click', async () => {
+    btnSyncFixesNow.disabled = true;
+    btnSyncFixesNow.textContent = 'Syncing...';
+    try {
+      const res = await chrome.runtime.sendMessage({
+        type: MESSAGES.SYNC_SITE_FIXES,
+        data: { force: true }
+      });
+      alert(res?.message || 'Synchronization complete.');
+    } catch (err) {
+      alert('Sync failed: ' + err.message);
+    } finally {
+      btnSyncFixesNow.disabled = false;
+      btnSyncFixesNow.textContent = 'Sync Fixes Now';
+      await updateFixesSyncStatus();
+    }
+  });
+}
 
 // Save Custom Theme
 btnSaveCustomTheme.addEventListener('click', async () => {

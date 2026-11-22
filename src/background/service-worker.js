@@ -16,6 +16,7 @@ import {
   saveCustomTheme,
   onSettingsChanged,
 } from '../shared/storage.js';
+import { syncRemoteFixes } from '../shared/remote-fixes.js';
 import { onMessage } from '../shared/messaging.js';
 
 /* ------------------------------------------------------------------ */
@@ -238,6 +239,12 @@ onMessage(async (message, _sender) => {
       return { success: true };
     }
 
+    /* ---- SYNC_SITE_FIXES ---- */
+    case MESSAGES.SYNC_SITE_FIXES: {
+      const result = await syncRemoteFixes({ force: !!data?.force });
+      return result;
+    }
+
     default:
       console.warn('[DarkModeJutsu] unknown message type:', type);
       return null;
@@ -383,6 +390,8 @@ chrome.commands.onCommand.addListener(async (command) => {
 chrome.alarms?.onAlarm.addListener((alarm) => {
   if (alarm.name === 'dmj-schedule-check') {
     checkSchedule();
+  } else if (alarm.name === 'dmj-fixes-sync') {
+    syncRemoteFixes({ force: false });
   }
 });
 
@@ -393,12 +402,15 @@ chrome.alarms?.onAlarm.addListener((alarm) => {
 chrome.runtime.onInstalled.addListener(async (details) => {
   setupContextMenus();
   chrome.alarms?.create('dmj-schedule-check', { periodInMinutes: 1 });
+  chrome.alarms?.create('dmj-fixes-sync', { periodInMinutes: 1440 });
 
   if (details.reason === 'install') {
     await saveSettings(DEFAULTS);
     await updateBadge(DEFAULTS.enabled);
     console.log('[DarkModeJutsu] initialized with defaults');
   }
+
+  syncRemoteFixes({ force: false });
 });
 
 // Sync badge and menus on service-worker startup
@@ -408,6 +420,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     const settings = await getSettings();
     await updateBadge(settings.enabled);
     checkSchedule();
+    syncRemoteFixes({ force: false });
   } catch {
     /* first run — onInstalled will handle it */
   }

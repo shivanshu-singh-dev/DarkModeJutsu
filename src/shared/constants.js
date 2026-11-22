@@ -51,6 +51,7 @@ export const MESSAGES = {
   TOGGLE_READER_MODE: 'toggle-reader-mode',
   SAVE_CUSTOM_THEME: 'save-custom-theme',
   REPORT_BROKEN_SITE: 'report-broken-site',
+  SYNC_SITE_FIXES: 'sync-site-fixes',
   STATE_CHANGED: 'state-changed'
 };
 
@@ -62,6 +63,7 @@ export const DEFAULTS = {
   dimImages: false,
   contrast: 100,
   brightness: 100,
+  autoSyncCommunityFixes: true,
   siteOverrides: {},
   customThemes: {},
   customCss: {},

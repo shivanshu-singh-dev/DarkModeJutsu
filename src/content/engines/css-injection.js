@@ -63,15 +63,16 @@ function generateGenericDarkCSS(theme) {
 /**
  * Applies the CSS Injection engine to the page.
  * @param {object} theme - Active theme.
+ * @param {object} [options] - Optional engine options (e.g. remoteFixes cache).
  */
-export function apply(theme) {
+export function apply(theme, options = {}) {
   try {
     injectThemeStyle(theme);
     injectPrintSafety();
     formsHandler.applyGlobalFormStyles(theme);
 
     const hostname = location.hostname;
-    const curatedCSS = getSiteFixCSS(hostname);
+    const curatedCSS = getSiteFixCSS(hostname, options.remoteFixes);
     const cssToInject = curatedCSS ? curatedCSS : generateGenericDarkCSS(theme);
 
     let styleEl = document.getElementById(INJECTION_STYLE_ID);

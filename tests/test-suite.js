@@ -9,6 +9,7 @@ import { classifyElement, shouldSkipElement } from '../src/content/utils/classif
 import { THEME_PRESETS } from '../src/content/themes/presets.js';
 import { getTheme, getThemeCSS, getScrollbarCSS } from '../src/content/themes/index.js';
 import { getSiteFixCSS } from '../src/content/handlers/site-fixes.js';
+import { sanitizeCSS, isSafeCSS } from '../src/content/utils/css-sanitizer.js';
 import { ErrorBoundary } from '../src/content/utils/error-boundary.js';
 import { PerformanceBudget } from '../src/content/utils/performance.js';
 import { ENGINES, THEMES, ELEMENT_TYPES, DEFAULTS } from '../src/shared/constants.js';
@@ -153,7 +154,7 @@ testSection('Theme Presets & CSS Generation', () => {
 });
 
 // ── 3b. Curated Site Fixes Tests ──────────────────────────────────────────────
-testSection('Curated Site Fixes Rules', () => {
+testSection('Curated Site Fixes Rules & Remote Cache Priority', () => {
   const googleFix = getSiteFixCSS('www.google.com');
   assert(googleFix && googleFix.includes('--dmj-bg'), 'Google.com curated rules found');
 
@@ -168,6 +169,49 @@ testSection('Curated Site Fixes Rules', () => {
 
   const unknownFix = getSiteFixCSS('unknown-non-curated-site-12345.org');
   assert(unknownFix === null, 'Non-curated site returns null fallback cleanly');
+
+  // Remote cache takes priority
+  const mockRemoteCache = {
+    'custom-remote.com': 'body { background: #000 !important; }',
+    'github.com': 'body { background: #111111 !important; /* remote override */ }'
+  };
+  const remoteHit = getSiteFixCSS('custom-remote.com', mockRemoteCache);
+  assert(remoteHit && remoteHit.includes('#000'), 'Remote fix overrides when present in cache');
+
+  const remoteGithubHit = getSiteFixCSS('github.com', mockRemoteCache);
+  assert(remoteGithubHit && remoteGithubHit.includes('/* remote override */'), 'Remote fix supersedes bundled rule for github.com');
+});
+
+// ── 3c. CSS Sanitizer Tests (Security Gateway) ────────────────────────────────
+testSection('CSS Sanitizer & Security Gateway', () => {
+  // Safe CSS
+  const safeCSS = 'body { background: #121212; color: #fff; } a { color: #bd93f9; }';
+  assert(isSafeCSS(safeCSS) === true, 'Safe CSS recognized as safe');
+  assert(sanitizeCSS(safeCSS) === safeCSS, 'Safe CSS untouched by sanitizer');
+
+  // Malicious @import
+  const importAttack = '@import url("https://malicious-tracker.com/leak.css"); body { background: #000; }';
+  assert(isSafeCSS(importAttack) === false, 'Detects @import as unsafe');
+  const sanitizedImport = sanitizeCSS(importAttack);
+  assert(!sanitizedImport.includes('@import'), '@import rule cleanly stripped');
+  assert(sanitizedImport.includes('body { background: #000; }'), 'Preserves safe rules around stripped @import');
+
+  // Expression attack
+  const expressionAttack = 'div { width: expression(alert("XSS")); }';
+  assert(isSafeCSS(expressionAttack) === false, 'Detects expression() as unsafe');
+  const sanitizedExpression = sanitizeCSS(expressionAttack);
+  assert(!sanitizedExpression.includes('expression'), 'expression() cleanly stripped');
+
+  // JavaScript pseudo-protocol
+  const jsAttack = 'div { background-image: url("javascript:alert(1)"); }';
+  assert(isSafeCSS(jsAttack) === false, 'Detects javascript: URL as unsafe');
+  const sanitizedJs = sanitizeCSS(jsAttack);
+  assert(!sanitizedJs.includes('javascript:'), 'javascript: cleanly stripped');
+
+  // Null byte injection
+  const nullByte = 'body\x00 { background: #000; }';
+  const sanitizedNull = sanitizeCSS(nullByte);
+  assert(!sanitizedNull.includes('\x00'), 'Null bytes safely removed');
 });
 
 // ── 4. ErrorBoundary & Kill-Switch Tests ───────────────────────────────────────

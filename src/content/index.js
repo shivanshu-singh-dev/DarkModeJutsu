@@ -10,6 +10,7 @@
 
 import { ENGINES, MESSAGES, DEFAULTS } from '../shared/constants.js';
 import { getSettings, getSiteOverride, setSiteOverride, getCustomCss } from '../shared/storage.js';
+import { getRemoteFixesCache } from '../shared/remote-fixes.js';
 import { onMessage } from '../shared/messaging.js';
 import { getTheme } from './themes/index.js';
 import * as cssFilterEngine from './engines/css-filter.js';
@@ -107,7 +108,11 @@ function activate(engineKey, themeKey) {
     }
 
     const theme = getTheme(themeKey, activeSettings.customThemes);
-    engine.apply(theme);
+    getRemoteFixesCache().then((cache) => {
+      engine.apply(theme, { remoteFixes: cache?.fixes || {} });
+    }).catch(() => {
+      engine.apply(theme);
+    });
 
     // Apply custom user CSS for this site if exists
     getCustomCss(hostname).then((css) => {

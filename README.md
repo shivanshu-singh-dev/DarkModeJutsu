@@ -1,74 +1,80 @@
-# 🥷 DarkModeJutsu
+# DarkModeJutsu
 
-> Advanced Manifest V3 Chrome extension providing multiple dark mode engines, rich theme palettes, and resilience against all modern web elements.
-
----
-
-## ✨ Features
-
-- **5 Rendering Engines**:
-  - 🔄 **CSS Filter** — Instantaneous inversion with hue-rotation and automatic media double-inversion.
-  - 🧠 **Smart Inversion** — Luminance-aware WCAG color remapping with depth alternation for visual hierarchy.
-  - 💉 **CSS Injection** — Curated site fixes for top domains (Google, YouTube, GitHub, Wikipedia, Reddit, StackOverflow, Hacker News, DuckDuckGo) + high-specificity fallback.
-  - 🧩 **Element-Level** — Direct inline styling with `MutationObserver` batching and Shadow DOM piercing.
-  - 🔀 **Hybrid Engine (Default)** — Zero-white-flash startup, progressive enhancement upon DOM readiness, and native `prefers-color-scheme` deferral.
-
-- **8 Themes**:
-  - ⬛ **Midnight** (`#0a0a0a`) — True AMOLED deep black
-  - 🔲 **Charcoal** (`#1e1e1e`) — Classic developer dark gray
-  - 🟫 **Warm Night** (`#1a1512`) — Eye-soothing sepia night mode
-  - 🔵 **Nord** (`#2e3440`) — Arctic Nordic palette
-  - 🟣 **Dracula** (`#282a36`) — High-contrast violet dev theme
-  - 🟦 **Solarized** (`#002b36`) — Iconic Ethan Schoonover palette
-  - 🌲 **Forest** (`#0d1f0d`) — Nature-inspired emerald theme
-  - 🎨 **Custom Theme Studio** — Full HSL/hex color picker with real-time card preview
-
-- **Power Tools & Automation**:
-  - 📖 **Reading Mode** — Distraction-free article reader with dark typography, stripped of ads and sidebars.
-  - ⏰ **Night Schedule** — Automated sunset/sunrise or custom time window activation via Chrome alarms.
-  - 💻 **Custom CSS Editor** — Write per-site CSS overrides stored directly in extension storage.
-  - 🖱️ **Context Menus** — Right-click anywhere to toggle dark mode, switch engines, or activate Reader Mode.
-  - 💾 **Export / Import** — Backup and transfer site configurations and custom themes as JSON.
-
-- **30+ Web Element Safeguards**:
-  - **Canvas & WebGL**: Automatically detected and preserved to avoid corrupting 2D/3D graphics.
-  - **Embedded Maps**: Protects Google Maps, Mapbox, Leaflet widgets.
-  - **Code Editors**: Skips or adapts Monaco, CodeMirror, and Ace editors.
-  - **Shadow DOM**: Pierces open `shadowRoot`s; safely isolates closed roots.
-  - **Form Controls & Pickers**: Sets `color-scheme: dark` to activate browser-native dark date/color pickers, inputs, and scrollbars.
-  - **Print Safety**: Automatically strips all dark mode filters on `@media print`.
+Advanced Manifest V3 Chrome extension providing multiple dark mode rendering engines, customizable theme palettes, and resilience across modern web elements.
 
 ---
 
-## 🚀 How to Install & Test in Google Chrome
+## Features
 
-1. **Build the extension**:
+### Rendering Engines
+- **CSS Filter**: Low-overhead inversion with hue rotation and automated media cancellation.
+- **Smart Inversion**: Luminance-aware WCAG color remapping with surface depth alternation for visual hierarchy.
+- **CSS Injection**: Curated site fixes for high-traffic domains (Google, YouTube, GitHub, Wikipedia, Reddit, StackOverflow, Hacker News, DuckDuckGo) combined with structural dark fallbacks.
+- **Element-Level**: Direct inline style enforcement with batch mutation tracking and Shadow DOM traversal.
+- **Hybrid (Default)**: Progressive enhancement pipeline featuring zero-white-flash startup, automated DOM enhancement, and native `prefers-color-scheme` deferral.
+
+### Theme Palettes
+- **Midnight**: `#0a0a0a` deep black (optimized for OLED/AMOLED displays).
+- **Charcoal**: `#1e1e1e` balanced neutral dark gray.
+- **Warm Night**: `#1a1512` sepia-toned palette designed for reduced eye strain.
+- **Nord**: `#2e3440` arctic cold-spectrum theme.
+- **Dracula**: `#282a36` high-contrast violet palette.
+- **Solarized**: `#002b36` balanced cyan-teal scheme.
+- **Forest**: `#0d1f0d` subdued emerald theme.
+- **Custom Theme Studio**: Interactive HSL/hex color designer with real-time preview.
+
+### Tools and Automation
+- **Community Site Fixes**: Daily background synchronization of curated rules for top websites with strict CSS sanitization.
+- **Reading Mode**: Extracts main readable text into an unobstructed view with dark typography.
+- **Night Schedule**: Automated activation during evening and night hours using local alarms.
+- **Custom CSS Editor**: Write and persist domain-specific CSS overrides directly in extension storage.
+- **Context Menus**: Quick access to toggle dark mode, switch engines, or open Reader Mode directly from the right-click menu.
+- **Configuration Portability**: Export and import settings, rules, and custom themes as JSON.
+
+### Web Element Safeguards
+- **Canvas and WebGL**: Automatically detects and preserves 2D and 3D contexts to prevent graphical distortion.
+- **Embedded Maps**: Excludes interactive map tiles (Google Maps, Mapbox, Leaflet).
+- **Code Editors**: Respects syntax-highlighted containers (Monaco, CodeMirror, Ace).
+- **Form Controls**: Sets dark color scheme to activate native dark controls, date pickers, and scrollbars.
+- **Print Optimization**: Automatically strips all inversion filters when printing (`@media print`).
+
+---
+
+## Installation and Development
+
+### Prerequisites
+- Node.js 18+ and npm
+- Google Chrome (or any Chromium-based browser)
+
+### Build Instructions
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. Build the extension:
    ```bash
    npm run build
    ```
-2. **Open Chrome Extensions Page**:
-   - Navigate to `chrome://extensions/` in your browser.
-   - Turn on **Developer mode** (toggle in the top-right corner).
-3. **Load Unpacked**:
-   - Click **Load unpacked**.
-   - Select the `dist` directory (`s:\DarkModeJutsu\dist`).
-4. **Test with the Playground**:
-   - Open `tests/test-playground.html` in Chrome to test the extension across forms, media, canvases, shadow DOM, modals, and print preview!
-5. **Open Settings & Theme Studio**:
-   - Right-click the extension icon and click **Options**, or click `⚙️ Settings` in the popup.
+   Production assets are generated in the `dist` directory.
+
+### Loading the Extension in Chrome
+1. Navigate to `chrome://extensions/` in Chrome.
+2. Enable **Developer mode** using the toggle in the top-right corner.
+3. Click **Load unpacked** and select the `dist` directory.
+4. Open `tests/test-playground.html` in Chrome to test the extension across forms, media, canvases, shadow DOM, modals, and print preview.
 
 ---
 
-## 🧪 Automated Testing
+## Testing
 
-### JavaScript Core Unit Tests
+### Core Unit Test Suite
 ```bash
 node tests/test-suite.js
 ```
-Runs 67 assertions covering color math, WCAG luminance, element classifications, all 5 engines, all 8 theme presets, curated site fix loaders, error boundary isolation, and performance budgeting.
+Runs 79 assertions validating color math, WCAG luminance calculations, element classification, engine registration, theme presets, CSS sanitization, error boundaries, and performance budgets.
 
-### Python Manifest & Bundle Validation
+### Manifest and Bundle Verification
 ```bash
 .\.venv\Scripts\pytest.exe tests/test_extension.py
 ```
-Validates Manifest V3 compliance, required permissions, icon resolutions, background service workers, and UI assets.
+Validates Manifest V3 specifications, permissions, icon assets, service workers, and UI HTML entry points.
