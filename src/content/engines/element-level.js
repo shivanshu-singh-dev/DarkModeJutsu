@@ -18,6 +18,12 @@ import * as iframesHandler from '../handlers/iframes.js';
 import * as canvasHandler from '../handlers/canvas-webgl.js';
 import * as svgHandler from '../handlers/svg.js';
 import { injectShadowTheme, removeShadowTheme } from '../handlers/shadow-dom.js';
+import {
+  injectAdoptedDarkSheet,
+  removeAdoptedDarkSheet,
+  enableAdoptedStyleSheetsProxy,
+  disableAdoptedStyleSheetsProxy,
+} from '../handlers/adopted-stylesheets.js';
 import { DOMObserver } from '../observers/dom-observer.js';
 
 const HANDLED_ATTR = 'data-dmj-element-level';
@@ -96,6 +102,8 @@ export function apply(theme) {
     injectThemeStyle(theme);
     injectPrintSafety();
     formsHandler.applyGlobalFormStyles(theme);
+    injectAdoptedDarkSheet(document, theme);
+    enableAdoptedStyleSheetsProxy(theme);
 
     const errorBoundary = new ErrorBoundary('ElementLevel');
     const budget = new PerformanceBudget(PERFORMANCE.INIT_BUDGET_MS);
@@ -139,6 +147,8 @@ export function remove() {
 
     removeThemeStyle();
     removePrintSafety();
+    removeAdoptedDarkSheet(document);
+    disableAdoptedStyleSheetsProxy();
 
     // Clean up inline styles
     walkDOM(document.documentElement, (element) => {

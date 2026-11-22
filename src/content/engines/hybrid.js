@@ -21,6 +21,13 @@ import * as mediaHandler from '../handlers/media.js';
 import * as formsHandler from '../handlers/forms.js';
 import * as iframesHandler from '../handlers/iframes.js';
 import * as canvasHandler from '../handlers/canvas-webgl.js';
+import { injectShadowTheme, removeShadowTheme } from '../handlers/shadow-dom.js';
+import {
+  injectAdoptedDarkSheet,
+  removeAdoptedDarkSheet,
+  enableAdoptedStyleSheetsProxy,
+  disableAdoptedStyleSheetsProxy,
+} from '../handlers/adopted-stylesheets.js';
 import { DOMObserver } from '../observers/dom-observer.js';
 
 /** @type {string} ID for the hybrid filter style element (Phase 1) */
@@ -147,6 +154,13 @@ function processElement(element, theme, errorBoundary) {
         }
         break;
 
+      case ELEMENT_TYPES.SHADOW_OPEN:
+        if (element.shadowRoot) {
+          injectShadowTheme(element.shadowRoot, theme);
+          walkDOM(element.shadowRoot, (child) => processElement(child, theme, errorBoundary));
+        }
+        break;
+
       case ELEMENT_TYPES.STANDARD:
       case ELEMENT_TYPES.SVG:
       default:
@@ -229,6 +243,8 @@ function enhance(theme) {
   // Apply Smart Inversion
   injectThemeStyle(theme);
   formsHandler.applyGlobalFormStyles(theme);
+  injectAdoptedDarkSheet(document, theme);
+  enableAdoptedStyleSheetsProxy(theme);
 
   const budget = new PerformanceBudget(PERFORMANCE.INIT_BUDGET_MS);
   const visibleElements = getVisibleElements();
@@ -328,6 +344,8 @@ export function remove() {
 
     // Remove theme styles
     removeThemeStyle();
+    removeAdoptedDarkSheet(document);
+    disableAdoptedStyleSheetsProxy();
 
     // Remove color-scheme
     document.documentElement.style.colorScheme = '';
@@ -339,6 +357,9 @@ export function remove() {
         element.style.color = '';
         element.style.borderColor = '';
         element.removeAttribute(HANDLED_ATTR);
+      }
+      if (element.shadowRoot) {
+        removeShadowTheme(element.shadowRoot);
       }
     });
 

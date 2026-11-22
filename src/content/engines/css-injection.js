@@ -7,6 +7,7 @@
 import { injectThemeStyle, removeThemeStyle } from '../themes/index.js';
 import { injectPrintSafety, removePrintSafety } from '../handlers/print.js';
 import { getSiteFixCSS } from '../handlers/site-fixes.js';
+import { injectAdoptedDarkSheet, removeAdoptedDarkSheet } from '../handlers/adopted-stylesheets.js';
 import * as formsHandler from '../handlers/forms.js';
 import * as mediaHandler from '../handlers/media.js';
 
@@ -70,6 +71,7 @@ export function apply(theme, options = {}) {
     injectThemeStyle(theme);
     injectPrintSafety();
     formsHandler.applyGlobalFormStyles(theme);
+    injectAdoptedDarkSheet(document, theme);
 
     const hostname = location.hostname;
     const curatedCSS = getSiteFixCSS(hostname, options.remoteFixes);
@@ -98,6 +100,7 @@ export function remove() {
       styleEl.remove();
     }
     removeThemeStyle();
+    removeAdoptedDarkSheet(document);
     formsHandler.restore();
     removePrintSafety();
     document.documentElement.style.colorScheme = '';

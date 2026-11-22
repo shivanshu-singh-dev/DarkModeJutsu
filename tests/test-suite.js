@@ -10,6 +10,13 @@ import { THEME_PRESETS } from '../src/content/themes/presets.js';
 import { getTheme, getThemeCSS, getScrollbarCSS } from '../src/content/themes/index.js';
 import { getSiteFixCSS } from '../src/content/handlers/site-fixes.js';
 import { sanitizeCSS, isSafeCSS } from '../src/content/utils/css-sanitizer.js';
+import {
+  generateAdoptedThemeCSS,
+  isAdoptedStyleSheetsSupported,
+  injectAdoptedDarkSheet,
+  removeAdoptedDarkSheet,
+  handleElementShadowAdopted,
+} from '../src/content/handlers/adopted-stylesheets.js';
 import { ErrorBoundary } from '../src/content/utils/error-boundary.js';
 import { PerformanceBudget } from '../src/content/utils/performance.js';
 import { ENGINES, THEMES, ELEMENT_TYPES, DEFAULTS } from '../src/shared/constants.js';
@@ -257,6 +264,80 @@ testSection('PerformanceBudget & Timing', () => {
   assert(budget.check() === true, 'Budget starts within limit');
   assert(budget.hasRemaining() === true, 'hasRemaining() returns true');
   assert(budget.elapsed() >= 0, `Elapsed time is non-negative (${budget.elapsed()}ms)`);
+});
+
+// ── 6. Constructable Stylesheets (adoptedStyleSheets) ───────────────────────────
+testSection('Constructable Stylesheets (adoptedStyleSheets & Web Components)', () => {
+  const midnight = THEME_PRESETS[THEMES.MIDNIGHT];
+
+  // CSS generation
+  const hostCSS = generateAdoptedThemeCSS(midnight, false);
+  assert(hostCSS.includes(':host'), 'Host CSS includes :host selector');
+  assert(hostCSS.includes(midnight.bg), 'Host CSS contains theme background');
+  assert(hostCSS.includes('color-scheme: dark'), 'Host CSS sets color-scheme: dark');
+
+  const docCSS = generateAdoptedThemeCSS(midnight, true);
+  assert(docCSS.includes(':root'), 'Document CSS includes :root selector');
+  assert(docCSS.includes(midnight.accent), 'Document CSS contains theme accent');
+
+  // Verify safe environment check in Node.js
+  const supported = isAdoptedStyleSheetsSupported();
+  assert(typeof supported === 'boolean', 'isAdoptedStyleSheetsSupported returns boolean');
+
+  // Setup Mock CSSStyleSheet and Mock Root
+  class MockCSSStyleSheet {
+    constructor() {
+      this.css = '';
+    }
+    replaceSync(str) {
+      this.css = str;
+    }
+  }
+
+  // Temporarily define global CSSStyleSheet for testing mock injection
+  const prevCSSStyleSheet = globalThis.CSSStyleSheet;
+  globalThis.CSSStyleSheet = MockCSSStyleSheet;
+
+  try {
+    const existingCompSheet = new MockCSSStyleSheet();
+    existingCompSheet.replaceSync(':host { color: red; }');
+
+    const mockShadowRoot = {
+      adoptedStyleSheets: [existingCompSheet],
+    };
+
+    // 1. Invalidation / injection
+    const injected = injectAdoptedDarkSheet(mockShadowRoot, midnight);
+    assert(injected === true, 'Successfully injected dark sheet into shadow root');
+    assert(mockShadowRoot.adoptedStyleSheets.length === 2, 'Adopted sheets grew from 1 to 2');
+    assert(mockShadowRoot.adoptedStyleSheets[0] === existingCompSheet, 'Original component sheet preserved');
+
+    // 2. Idempotency test: injecting again should NOT append duplicate
+    const injectedAgain = injectAdoptedDarkSheet(mockShadowRoot, midnight);
+    assert(injectedAgain === true, 'Re-injecting returns true');
+    assert(mockShadowRoot.adoptedStyleSheets.length === 2, 'Idempotent: did not create duplicate sheets');
+
+    // 3. handleElementShadowAdopted helper
+    const mockElement = {
+      shadowRoot: {
+        adoptedStyleSheets: [],
+      },
+    };
+    handleElementShadowAdopted(mockElement, midnight);
+    assert(mockElement.shadowRoot.adoptedStyleSheets.length === 1, 'handleElementShadowAdopted injected sheet');
+
+    // 4. Clean removal
+    const removed = removeAdoptedDarkSheet(mockShadowRoot);
+    assert(removed === true, 'removeAdoptedDarkSheet returned true');
+    assert(mockShadowRoot.adoptedStyleSheets.length === 1, 'Sheet cleanly removed, 1 sheet remaining');
+    assert(mockShadowRoot.adoptedStyleSheets[0] === existingCompSheet, 'Original component sheet still untouched');
+
+    // Double remove is safe
+    const removedAgain = removeAdoptedDarkSheet(mockShadowRoot);
+    assert(removedAgain === false, 'Subsequent remove returned false safely');
+  } finally {
+    globalThis.CSSStyleSheet = prevCSSStyleSheet;
+  }
 });
 
 // ── Summary ────────────────────────────────────────────────────────────────────

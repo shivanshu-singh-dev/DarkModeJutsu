@@ -32,6 +32,7 @@ Advanced Manifest V3 Chrome extension providing multiple dark mode rendering eng
 - **Configuration Portability**: Export and import settings, rules, and custom themes as JSON.
 
 ### Web Element Safeguards
+- **Modern Web Components & Constructable Stylesheets**: Deep Shadow DOM traversal and companion constructable stylesheet adoption (`document.adoptedStyleSheets` and `shadowRoot.adoptedStyleSheets`) with prototype setter interception for frameworks like Lit, Fast, and React 19.
 - **Canvas and WebGL**: Automatically detects and preserves 2D and 3D contexts to prevent graphical distortion.
 - **Embedded Maps**: Excludes interactive map tiles (Google Maps, Mapbox, Leaflet).
 - **Code Editors**: Respects syntax-highlighted containers (Monaco, CodeMirror, Ace).
@@ -71,7 +72,7 @@ Advanced Manifest V3 Chrome extension providing multiple dark mode rendering eng
 ```bash
 node tests/test-suite.js
 ```
-Runs 79 assertions validating color math, WCAG luminance calculations, element classification, engine registration, theme presets, CSS sanitization, error boundaries, and performance budgets.
+Runs 95 assertions validating color math, WCAG luminance calculations, element classification, engine registration, theme presets, CSS sanitization, constructable stylesheet adoption, error boundaries, and performance budgets.
 
 ### Manifest and Bundle Verification
 ```bash
