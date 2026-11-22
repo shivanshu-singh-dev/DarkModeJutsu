@@ -1,0 +1,442 @@
+/* ================================================================== */
+/*  DarkModeJutsu — Popup Stylesheet                                   */
+/* ================================================================== */
+
+/* ---- Reset & base ------------------------------------------------ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: #1a1a1a;
+  color: #e0e0e0;
+  width: 320px;
+}
+
+/* ---- Popup container --------------------------------------------- */
+
+.popup {
+  padding: 0;
+  min-height: auto;
+}
+
+/* ---- Header ------------------------------------------------------ */
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px;
+  border-bottom: 1px solid #333;
+  background: #111;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.logo {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.title {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+  color: #fff;
+}
+
+/* ---- Toggle switch ----------------------------------------------- */
+
+.toggle-switch {
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  height: 24px;
+  cursor: pointer;
+}
+
+.toggle-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  position: absolute;
+}
+
+.toggle-slider {
+  position: absolute;
+  inset: 0;
+  background: #555;
+  border-radius: 24px;
+  transition: background 0.25s ease;
+}
+
+.toggle-slider::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 18px;
+  height: 18px;
+  background: #fff;
+  border-radius: 50%;
+  transition: transform 0.25s ease;
+}
+
+.toggle-switch input:checked + .toggle-slider {
+  background: #bd93f9;
+}
+
+.toggle-switch input:checked + .toggle-slider::before {
+  transform: translateX(20px);
+}
+
+/* ---- Main content ------------------------------------------------ */
+
+.main-content {
+  padding: 12px 16px;
+  transition: opacity 0.2s ease;
+}
+
+.main-content.disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* ---- Section ----------------------------------------------------- */
+
+.section {
+  margin-bottom: 16px;
+}
+
+.section-title {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: #888;
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+
+/* ---- Engine selector --------------------------------------------- */
+
+.engine-options {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.engine-option {
+  margin: 0;
+  padding: 0;
+}
+
+.engine-option input[type="radio"] {
+  display: none;
+}
+
+.engine-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 2px;
+  border-radius: 8px;
+  border: 2px solid #333;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-align: center;
+}
+
+.engine-card:hover {
+  border-color: #555;
+  background: #252525;
+}
+
+.engine-option input:checked + .engine-card {
+  border-color: #bd93f9;
+  background: #2a2035;
+}
+
+.engine-icon {
+  font-size: 16px;
+  margin-bottom: 2px;
+  line-height: 1;
+}
+
+.engine-name {
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.engine-desc {
+  font-size: 9px;
+  color: #888;
+}
+
+/* ---- Theme selector ---------------------------------------------- */
+
+.theme-options {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.theme-swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 8px;
+  transition: all 0.2s ease;
+}
+
+.theme-swatch:hover {
+  background: #252525;
+}
+
+.theme-swatch.active {
+  background: #2a2035;
+}
+
+.swatch-color {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  transition: transform 0.2s ease;
+}
+
+.theme-swatch.active .swatch-color {
+  transform: scale(1.15);
+}
+
+.swatch-label {
+  font-size: 10px;
+  color: #888;
+}
+
+/* ---- Tools grid -------------------------------------------------- */
+
+.tools-grid {
+  display: flex;
+  gap: 8px;
+}
+
+.tool-btn {
+  flex: 1;
+  background: #252525;
+  color: #e0e0e0;
+  border: 1px solid #333;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.tool-btn:hover {
+  background: #333;
+  border-color: #bd93f9;
+}
+
+.tool-btn.active {
+  background: #2a2035;
+  border-color: #bd93f9;
+  color: #bd93f9;
+}
+
+/* ---- Per-site section -------------------------------------------- */
+
+.site-section {
+  background: #252525;
+  border-radius: 8px;
+  padding: 12px;
+  margin: 0 -4px 16px;
+}
+
+.site-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.site-hostname {
+  font-size: 11px;
+  color: #888;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.site-controls {
+  margin-top: 8px;
+}
+
+.site-toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.site-toggle input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 36px;
+  height: 20px;
+  background: #555;
+  border-radius: 20px;
+  position: relative;
+  cursor: pointer;
+  transition: background 0.25s ease;
+  flex-shrink: 0;
+}
+
+.site-toggle input[type="checkbox"]::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 14px;
+  height: 14px;
+  background: #fff;
+  border-radius: 50%;
+  transition: transform 0.25s ease;
+}
+
+.site-toggle input[type="checkbox"]:checked {
+  background: #bd93f9;
+}
+
+.site-toggle input[type="checkbox"]:checked::before {
+  transform: translateX(16px);
+}
+
+/* ---- Sliders ----------------------------------------------------- */
+
+.slider-group {
+  margin-bottom: 12px;
+}
+
+.slider-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+
+.slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: #333;
+  outline: none;
+}
+
+.slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: #333;
+}
+
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #bd93f9;
+  cursor: pointer;
+  margin-top: -5px;
+  border: none;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  transition: transform 0.15s ease;
+}
+
+.slider::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+}
+
+.slider::-webkit-slider-thumb:active {
+  transform: scale(1.1);
+}
+
+/* ---- Checkbox ---------------------------------------------------- */
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.checkbox-label input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #555;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+}
+
+.checkbox-label input[type="checkbox"]:checked {
+  background: #bd93f9;
+  border-color: #bd93f9;
+}
+
+.checkbox-label input[type="checkbox"]:checked::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 0px;
+  width: 5px;
+  height: 9px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+/* ---- Footer ------------------------------------------------------ */
+
+.footer {
+  display: flex;
+  justify-content: center;
+  padding-top: 12px;
+  border-top: 1px solid #333;
+  margin-top: 4px;
+}
+
+.shortcut {
+  font-size: 11px;
+  color: #666;
+  background: #252525;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-family: 'SF Mono', 'Cascadia Code', Consolas, monospace;
+}

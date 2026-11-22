@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DarkModeJutsu</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup">
+    <!-- Header -->
+    <header class="header">
+      <div class="header-left">
+        <span class="logo">🥷</span>
+        <h1 class="title">DarkModeJutsu</h1>
+      </div>
+      <label class="toggle-switch">
+        <input type="checkbox" id="masterToggle">
+        <span class="toggle-slider"></span>
+      </label>
+    </header>
+
+    <!-- Main content (hidden when disabled) -->
+    <div id="mainContent" class="main-content">
+      
+      <!-- Engine Selector -->
+      <section class="section">
+        <h2 class="section-title">Engine</h2>
+        <div class="engine-options" id="engineOptions">
+          <label class="engine-option">
+            <input type="radio" name="engine" value="hybrid">
+            <span class="engine-card">
+              <span class="engine-icon">🔀</span>
+              <span class="engine-name">Hybrid</span>
+              <span class="engine-desc">Best</span>
+            </span>
+          </label>
+          <label class="engine-option">
+            <input type="radio" name="engine" value="smart-inversion">
+            <span class="engine-card">
+              <span class="engine-icon">🧠</span>
+              <span class="engine-name">Smart</span>
+              <span class="engine-desc">Balanced</span>
+            </span>
+          </label>
+          <label class="engine-option">
+            <input type="radio" name="engine" value="css-filter">
+            <span class="engine-card">
+              <span class="engine-icon">🔄</span>
+              <span class="engine-name">Filter</span>
+              <span class="engine-desc">Fastest</span>
+            </span>
+          </label>
+          <label class="engine-option">
+            <input type="radio" name="engine" value="css-injection">
+            <span class="engine-card">
+              <span class="engine-icon">💉</span>
+              <span class="engine-name">Inject</span>
+              <span class="engine-desc">Curated</span>
+            </span>
+          </label>
+          <label class="engine-option">
+            <input type="radio" name="engine" value="element-level">
+            <span class="engine-card">
+              <span class="engine-icon">🧩</span>
+              <span class="engine-name">Element</span>
+              <span class="engine-desc">Deep</span>
+            </span>
+          </label>
+        </div>
+      </section>
+
+      <!-- Theme Selector -->
+      <section class="section">
+        <h2 class="section-title">Theme</h2>
+        <div class="theme-options" id="themeOptions">
+          <button class="theme-swatch" data-theme="midnight" title="Midnight">
+            <span class="swatch-color" style="background: #0a0a0a; border: 2px solid #6c9fff;"></span>
+            <span class="swatch-label">Midnight</span>
+          </button>
+          <button class="theme-swatch" data-theme="charcoal" title="Charcoal">
+            <span class="swatch-color" style="background: #1e1e1e; border: 2px solid #4fc3f7;"></span>
+            <span class="swatch-label">Charcoal</span>
+          </button>
+          <button class="theme-swatch" data-theme="warm-night" title="Warm Night">
+            <span class="swatch-color" style="background: #1a1512; border: 2px solid #ffb74d;"></span>
+            <span class="swatch-label">Warm</span>
+          </button>
+          <button class="theme-swatch" data-theme="nord" title="Nord">
+            <span class="swatch-color" style="background: #2e3440; border: 2px solid #88c0d0;"></span>
+            <span class="swatch-label">Nord</span>
+          </button>
+          <button class="theme-swatch" data-theme="dracula" title="Dracula">
+            <span class="swatch-color" style="background: #282a36; border: 2px solid #bd93f9;"></span>
+            <span class="swatch-label">Dracula</span>
+          </button>
+          <button class="theme-swatch" data-theme="solarized" title="Solarized">
+            <span class="swatch-color" style="background: #002b36; border: 2px solid #268bd2;"></span>
+            <span class="swatch-label">Solarized</span>
+          </button>
+          <button class="theme-swatch" data-theme="forest" title="Forest">
+            <span class="swatch-color" style="background: #0d1f0d; border: 2px solid #66bb6a;"></span>
+            <span class="swatch-label">Forest</span>
+          </button>
+          <button class="theme-swatch" data-theme="custom" title="Custom Theme">
+            <span class="swatch-color" style="background: #121212; border: 2px dashed #bb86fc;"></span>
+            <span class="swatch-label">Custom</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Quick Actions -->
+      <section class="section">
+        <h2 class="section-title">Tools</h2>
+        <div class="tools-grid">
+          <button class="tool-btn" id="btnReaderMode">📖 Reader Mode</button>
+          <button class="tool-btn" id="btnOpenOptions">⚙️ Settings</button>
+        </div>
+      </section>
+
+      <!-- Per-site section -->
+      <section class="section site-section">
+        <div class="site-header">
+          <h2 class="section-title">This Site</h2>
+          <span class="site-hostname" id="siteHostname"></span>
+        </div>
+        <div class="site-controls">
+          <label class="site-toggle">
+            <span>Enabled</span>
+            <input type="checkbox" id="siteEnabled" checked>
+          </label>
+        </div>
+      </section>
+
+      <!-- Adjustments -->
+      <section class="section">
+        <h2 class="section-title">Adjust</h2>
+        <div class="slider-group">
+          <label class="slider-label">
+            <span>Contrast</span>
+            <span id="contrastValue">100%</span>
+          </label>
+          <input type="range" id="contrastSlider" min="50" max="150" value="100" class="slider">
+        </div>
+        <div class="slider-group">
+          <label class="slider-label">
+            <span>Brightness</span>
+            <span id="brightnessValue">100%</span>
+          </label>
+          <input type="range" id="brightnessSlider" min="50" max="150" value="100" class="slider">
+        </div>
+        <label class="checkbox-label">
+          <input type="checkbox" id="dimImages">
+          <span>Dim images</span>
+        </label>
+      </section>
+
+      <!-- Footer -->
+      <footer class="footer">
+        <span class="shortcut">Alt+Shift+D</span>
+      </footer>
+    </div>
+  </div>
+
+  <script src="popup.js" type="module"></script>
+</body>
+</html>

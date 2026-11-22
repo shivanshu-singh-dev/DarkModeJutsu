@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DarkModeJutsu — Web Element Compatibility Testbed</title>
+  <style>
+    :root {
+      --primary: #4f46e5;
+      --bg-page: #f8fafc;
+      --surface: #ffffff;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --border-color: #e2e8f0;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.5;
+    }
+
+    /* Fixed Navigation Bar */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border-color);
+      padding: 12px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.15rem;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 16px;
+      font-size: 0.95rem;
+    }
+
+    .nav-links a {
+      color: var(--text-muted);
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+
+    .nav-links a:hover {
+      color: var(--primary);
+    }
+
+    .container {
+      max-width: 1100px;
+      margin: 32px auto;
+      padding: 0 20px;
+    }
+
+    .hero {
+      text-align: center;
+      padding: 40px 20px;
+      background: var(--surface);
+      border-radius: 12px;
+      border: 1px solid var(--border-color);
+      margin-bottom: 32px;
+    }
+
+    .hero h1 {
+      margin: 0 0 12px;
+      font-size: 2.2rem;
+    }
+
+    .hero p {
+      color: var(--text-muted);
+      margin: 0 0 20px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 24px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 24px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+    }
+
+    .card h2 {
+      margin-top: 0;
+      font-size: 1.25rem;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 10px;
+      margin-bottom: 16px;
+    }
+
+    /* Forms */
+    .form-group {
+      margin-bottom: 14px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 6px;
+      font-weight: 500;
+      font-size: 0.9rem;
+    }
+
+    input[type="text"],
+    input[type="email"],
+    input[type="password"],
+    input[type="date"],
+    select,
+    textarea {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      font-size: 0.95rem;
+      box-sizing: border-box;
+      background: #ffffff;
+      color: inherit;
+    }
+
+    .btn {
+      background: var(--primary);
+      color: #ffffff;
+      border: none;
+      padding: 10px 18px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+
+    .btn:hover {
+      opacity: 0.9;
+    }
+
+    /* Code Editor Mock */
+    .monaco-editor, .cm-editor {
+      background: #1e1e1e !important;
+      color: #d4d4d4 !important;
+      font-family: 'Consolas', 'Courier New', monospace;
+      padding: 14px;
+      border-radius: 6px;
+      font-size: 0.9rem;
+      overflow-x: auto;
+    }
+
+    .keyword { color: #569cd6; }
+    .string { color: #ce9178; }
+    .function { color: #dcdcaa; }
+
+    /* Map Mock */
+    .mapboxgl-map {
+      background: #aadaff;
+      height: 180px;
+      border-radius: 6px;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      color: #0369a1;
+    }
+
+    /* Media */
+    .media-box {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .sample-img {
+      width: 120px;
+      height: 90px;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 1px solid var(--border-color);
+    }
+
+    /* Canvas */
+    canvas {
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      background: #ffffff;
+    }
+
+    /* Dialog modal */
+    dialog {
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 24px;
+      max-width: 400px;
+      background: var(--surface);
+      color: inherit;
+    }
+
+    dialog::backdrop {
+      background: rgba(0, 0, 0, 0.4);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Sticky Navbar -->
+  <header class="navbar">
+    <div class="brand">
+      <span>🥷</span>
+      <span>DarkModeJutsu Testbed</span>
+    </div>
+    <nav class="nav-links">
+      <a href="#forms">Forms</a>
+      <a href="#media">Media</a>
+      <a href="#canvas">Canvas</a>
+      <a href="#editors">Code & Maps</a>
+      <a href="#shadow">Shadow DOM</a>
+    </nav>
+  </header>
+
+  <div class="container">
+    <section class="hero">
+      <h1>Live Compatibility Test Playground</h1>
+      <p>Test all 5 engines (CSS Filter, Smart Inversion, Hybrid) against complex web elements.</p>
+      <button class="btn" onclick="document.getElementById('demoModal').showModal()">Open Dialog Modal</button>
+      <button class="btn" onclick="window.print()" style="margin-left: 8px; background: #475569;">Test Print Preview</button>
+    </section>
+
+    <div class="grid">
+      <!-- 1. Form Elements -->
+      <div class="card" id="forms">
+        <h2>1. Form Elements & Native Controls</h2>
+        <div class="form-group">
+          <label>Text Input</label>
+          <input type="text" placeholder="Type something here..." value="Sample text value">
+        </div>
+        <div class="form-group">
+          <label>Date & Time Picker</label>
+          <input type="date" value="2026-10-31">
+        </div>
+        <div class="form-group">
+          <label>Select Dropdown</label>
+          <select>
+            <option>Option 1: Midnight Dark</option>
+            <option>Option 2: Charcoal Dark</option>
+            <option>Option 3: Nord Dark</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Native Color Picker</label>
+          <input type="color" value="#bd93f9">
+        </div>
+        <div class="form-group">
+          <label>Range Slider</label>
+          <input type="range" min="0" max="100" value="75" style="width: 100%;">
+        </div>
+        <div class="form-group">
+          <label>Progress & Meter</label>
+          <progress value="70" max="100" style="width: 100%;"></progress>
+        </div>
+      </div>
+
+      <!-- 2. Media & Vectors -->
+      <div class="card" id="media">
+        <h2>2. Media & SVGs</h2>
+        <div class="media-box">
+          <div>
+            <label>Inverted Check (Image):</label>
+            <img class="sample-img" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='90' viewBox='0 0 120 90'%3E%3Crect width='120' height='90' fill='%236366f1'/%3E%3Ccircle cx='60' cy='45' r='25' fill='%23fbbf24'/%3E%3Ctext x='60' y='50' font-size='12' fill='%23ffffff' text-anchor='middle'%3EMedia Test%3C/text%3E%3C/svg%3E" alt="Test Graphic">
+          </div>
+          <div>
+            <label>Inline SVG Icon:</label>
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+            </svg>
+          </div>
+        </div>
+        <div style="margin-top: 16px;">
+          <label>HTML5 Audio Player:</label>
+          <audio controls style="width: 100%;"></audio>
+        </div>
+      </div>
+
+      <!-- 3. Canvas & WebGL -->
+      <div class="card" id="canvas">
+        <h2>3. Canvas & Graphics (Skip-list)</h2>
+        <p style="font-size: 0.85rem; color: var(--text-muted);">Canvas rendering must remain unmodified to prevent distorting graphics.</p>
+        <canvas id="testCanvas" width="280" height="120"></canvas>
+      </div>
+
+      <!-- 4. Code Editor & Map Mock -->
+      <div class="card" id="editors">
+        <h2>4. Protected Regions (Code & Maps)</h2>
+        <label>Monaco / CodeMirror Mock (Pre-darkened):</label>
+        <div class="monaco-editor">
+          <span class="keyword">function</span> <span class="function">activateJutsu</span>() {<br>
+          &nbsp;&nbsp;<span class="keyword">const</span> theme = <span class="string">'Midnight'</span>;<br>
+          &nbsp;&nbsp;<span class="keyword">return</span> <span class="keyword">new</span> <span class="function">DarkModeEngine</span>(theme);<br>
+          }
+        </div>
+
+        <div style="margin-top: 16px;">
+          <label>Mapbox Mock (.mapboxgl-map):</label>
+          <div class="mapboxgl-map">
+            🗺️ Interactive Map Region (Excluded)
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. Web Components & Shadow DOM -->
+      <div class="card" id="shadow">
+        <h2>5. Shadow DOM & Web Components</h2>
+        <div id="shadowHost"></div>
+      </div>
+
+      <!-- 6. Same-origin iframe -->
+      <div class="card">
+        <h2>6. Same-Origin Iframe</h2>
+        <iframe id="testIframe" style="width: 100%; height: 140px; border: 1px solid var(--border-color); border-radius: 6px;"></iframe>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dialog Modal -->
+  <dialog id="demoModal">
+    <h3>Modal Dialog Overlay</h3>
+    <p>This dialog uses the HTML5 <code>&lt;dialog&gt;</code> element with a top-layer <code>::backdrop</code>.</p>
+    <div style="text-align: right; margin-top: 16px;">
+      <button class="btn" onclick="document.getElementById('demoModal').close()">Close</button>
+    </div>
+  </dialog>
+
+  <script>
+    // 1. Draw 2D canvas content
+    const cvs = document.getElementById('testCanvas');
+    const ctx = cvs.getContext('2d');
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fillRect(0, 0, cvs.width, cvs.height);
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(60, 60, 30, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#10b981';
+    ctx.fillRect(120, 30, 60, 60);
+    ctx.fillStyle = '#3b82f6';
+    ctx.font = '14px sans-serif';
+    ctx.fillText('Canvas 2D Graphic', 100, 110);
+
+    // 2. Attach Open Shadow DOM element
+    const host = document.getElementById('shadowHost');
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    shadowRoot.innerHTML = `
+      <style>
+        .shadow-box {
+          padding: 14px;
+          border-radius: 6px;
+          background: #f1f5f9;
+          color: #1e293b;
+          border: 1px dashed #94a3b8;
+        }
+      </style>
+      <div class="shadow-box">
+        <strong>Open Shadow DOM Content</strong>
+        <p style="margin: 6px 0 0; font-size: 0.9rem;">Inspected and processed by DarkModeJutsu Hybrid & Smart Inversion engines.</p>
+      </div>
+    `;
+
+    // 3. Populate same-origin iframe
+    const iframe = document.getElementById('testIframe');
+    iframe.srcdoc = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <style>
+          body { font-family: sans-serif; background: #ffffff; color: #1e293b; padding: 12px; margin: 0; }
+          .badge { background: #e0e7ff; color: #3730a3; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; }
+        </style>
+      </head>
+      <body>
+        <span class="badge">Nested Iframe</span>
+        <p style="font-size: 13px; margin: 8px 0;">This content runs inside an iframe document.</p>
+      </body>
+      </html>
+    `;
+  </script>
+</body>
+</html>

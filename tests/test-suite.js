@@ -1,0 +1,227 @@
+/**
+ * @fileoverview Automated Test Suite for DarkModeJutsu core utilities and logic.
+ * Runs in Node.js to verify color math, element classification, theme generation,
+ * error boundary isolation, and performance budgeting.
+ */
+
+import { parseColor, rgbToHsl, hslToRgb, getLuminance, isDark, isLight, darkenColor, lightenColor } from '../src/content/utils/color.js';
+import { classifyElement, shouldSkipElement } from '../src/content/utils/classifier.js';
+import { THEME_PRESETS } from '../src/content/themes/presets.js';
+import { getTheme, getThemeCSS, getScrollbarCSS } from '../src/content/themes/index.js';
+import { getSiteFixCSS } from '../src/content/handlers/site-fixes.js';
+import { ErrorBoundary } from '../src/content/utils/error-boundary.js';
+import { PerformanceBudget } from '../src/content/utils/performance.js';
+import { ENGINES, THEMES, ELEMENT_TYPES, DEFAULTS } from '../src/shared/constants.js';
+
+let passed = 0;
+let failed = 0;
+
+function assert(condition, message) {
+  if (condition) {
+    passed++;
+    console.log(`  ✓ ${message}`);
+  } else {
+    failed++;
+    console.error(`  ✗ FAIL: ${message}`);
+  }
+}
+
+function testSection(title, fn) {
+  console.log(`\n=== [TEST] ${title} ===`);
+  try {
+    fn();
+  } catch (err) {
+    failed++;
+    console.error(`  ✗ Crashed: ${err.message}\n${err.stack}`);
+  }
+}
+
+// ── 1. Color Math Tests ────────────────────────────────────────────────────────
+testSection('Color Math & WCAG Luminance', () => {
+  // Hex parsing
+  const white = parseColor('#ffffff');
+  assert(white.r === 255 && white.g === 255 && white.b === 255 && white.a === 1, 'Parse #ffffff');
+
+  const black = parseColor('#000000');
+  assert(black.r === 0 && black.g === 0 && black.b === 0 && black.a === 1, 'Parse #000000');
+
+  const shortHex = parseColor('#fff');
+  assert(shortHex.r === 255 && shortHex.g === 255 && shortHex.b === 255, 'Parse short hex #fff');
+
+  // RGB / RGBA parsing
+  const rgb = parseColor('rgb(100, 150, 200)');
+  assert(rgb.r === 100 && rgb.g === 150 && rgb.b === 200 && rgb.a === 1, 'Parse rgb()');
+
+  const rgba = parseColor('rgba(50, 60, 70, 0.5)');
+  assert(rgba.r === 50 && rgba.g === 60 && rgba.b === 70 && rgba.a === 0.5, 'Parse rgba()');
+
+  // Luminance
+  const whiteLum = getLuminance(255, 255, 255);
+  const blackLum = getLuminance(0, 0, 0);
+  assert(Math.abs(whiteLum - 1.0) < 0.01, `White luminance ~ 1.0 (got ${whiteLum})`);
+  assert(Math.abs(blackLum - 0.0) < 0.01, `Black luminance ~ 0.0 (got ${blackLum})`);
+
+  // isDark / isLight
+  assert(isDark('#0a0a0a'), '#0a0a0a is dark');
+  assert(isLight('#ffffff'), '#ffffff is light');
+  assert(!isLight('#1e1e1e'), '#1e1e1e is not light');
+
+  // HSL <-> RGB conversions
+  const hsl = rgbToHsl(255, 0, 0);
+  assert(hsl.h === 0 && hsl.s === 100 && hsl.l === 50, 'RGB to HSL (Pure Red)');
+
+  const backRgb = hslToRgb(0, 100, 50);
+  assert(backRgb.r === 255 && backRgb.g === 0 && backRgb.b === 0, 'HSL to RGB (Pure Red)');
+
+  // Lighten / Darken
+  const darkened = darkenColor('rgb(200, 200, 200)', 20);
+  assert(darkened.startsWith('rgb'), `darkenColor produced valid rgb string: ${darkened}`);
+
+  const lightened = lightenColor('rgb(50, 50, 50)', 20);
+  assert(lightened.startsWith('rgb'), `lightenColor produced valid rgb string: ${lightened}`);
+});
+
+// ── 2. Element Classifier Tests ────────────────────────────────────────────────
+testSection('Element Classifier & Skip Lists', () => {
+  // Mock Elements
+  const mockMedia = { tagName: 'IMG' };
+  assert(classifyElement(mockMedia) === ELEMENT_TYPES.MEDIA, 'IMG classified as MEDIA');
+
+  const mockVideo = { tagName: 'VIDEO' };
+  assert(classifyElement(mockVideo) === ELEMENT_TYPES.MEDIA, 'VIDEO classified as MEDIA');
+
+  const mockCanvas = { tagName: 'CANVAS' };
+  assert(classifyElement(mockCanvas) === ELEMENT_TYPES.CANVAS, 'CANVAS classified as CANVAS');
+  assert(shouldSkipElement(mockCanvas), 'CANVAS is in skip-list');
+
+  const mockInput = { tagName: 'INPUT' };
+  assert(classifyElement(mockInput) === ELEMENT_TYPES.FORM, 'INPUT classified as FORM');
+
+  const mockSelect = { tagName: 'SELECT' };
+  assert(classifyElement(mockSelect) === ELEMENT_TYPES.FORM, 'SELECT classified as FORM');
+
+  const mockDiv = { tagName: 'DIV' };
+  assert(classifyElement(mockDiv) === ELEMENT_TYPES.STANDARD, 'DIV classified as STANDARD');
+  assert(!shouldSkipElement(mockDiv), 'DIV is not skipped');
+
+  const mockMap = { tagName: 'DIV', className: 'mapboxgl-map', closest: () => true };
+  assert(shouldSkipElement(mockMap, ELEMENT_TYPES.MAP), 'Map container is skipped');
+
+  const mockCodeEditor = { tagName: 'DIV', className: 'cm-editor', matches: () => true };
+  assert(shouldSkipElement(mockCodeEditor, ELEMENT_TYPES.CODE_EDITOR), 'Code editor is skipped');
+
+  const mockCustomClosed = { tagName: 'MY-CUSTOM-WIDGET' };
+  assert(classifyElement(mockCustomClosed) === ELEMENT_TYPES.SHADOW_CLOSED, 'Custom element with no open shadowRoot classified as SHADOW_CLOSED');
+});
+
+// ── 3. Themes & Presets Tests ──────────────────────────────────────────────────
+testSection('Theme Presets & CSS Generation', () => {
+  const expectedThemes = ['midnight', 'charcoal', 'warm-night', 'nord', 'dracula', 'solarized', 'forest', 'custom'];
+  for (const t of expectedThemes) {
+    const preset = THEME_PRESETS[t];
+    assert(!!preset, `Preset ${t} exists`);
+    assert(preset.bg && preset.text && preset.surface && preset.accent, `Preset ${t} has required color tokens`);
+  }
+
+  // All 5 engines registered
+  assert(ENGINES.CSS_FILTER === 'css-filter', 'Engine CSS_FILTER defined');
+  assert(ENGINES.SMART_INVERSION === 'smart-inversion', 'Engine SMART_INVERSION defined');
+  assert(ENGINES.CSS_INJECTION === 'css-injection', 'Engine CSS_INJECTION defined');
+  assert(ENGINES.ELEMENT_LEVEL === 'element-level', 'Engine ELEMENT_LEVEL defined');
+  assert(ENGINES.HYBRID === 'hybrid', 'Engine HYBRID defined');
+
+  // Custom theme lookup
+  const customOverride = {
+    custom: { name: 'My Own Dark', bg: '#050505', surface: '#111111', text: '#ffffff', accent: '#ff0055' }
+  };
+  const resolvedCustom = getTheme('custom', customOverride);
+  assert(resolvedCustom.bg === '#050505', 'Custom theme override was resolved properly');
+
+  const midnight = getTheme('midnight');
+  const cssVars = getThemeCSS(midnight);
+  assert(cssVars.includes('--dmj-bg: #0a0a0a'), 'Theme CSS contains --dmj-bg');
+  assert(cssVars.includes('--dmj-accent: #6c9fff'), 'Theme CSS contains --dmj-accent');
+  assert(cssVars.includes('color-scheme: dark'), 'Theme CSS contains color-scheme: dark');
+
+  const scrollbars = getScrollbarCSS(midnight);
+  assert(scrollbars.includes('::-webkit-scrollbar'), 'Scrollbar CSS contains ::-webkit-scrollbar');
+  assert(scrollbars.includes(midnight.scrollbarTrack), 'Scrollbar CSS contains track color');
+
+  // Fallback test
+  const unknown = getTheme('non-existent-theme-xyz');
+  assert(unknown.name === 'Midnight', 'Unknown theme falls back to Midnight');
+});
+
+// ── 3b. Curated Site Fixes Tests ──────────────────────────────────────────────
+testSection('Curated Site Fixes Rules', () => {
+  const googleFix = getSiteFixCSS('www.google.com');
+  assert(googleFix && googleFix.includes('--dmj-bg'), 'Google.com curated rules found');
+
+  const githubFix = getSiteFixCSS('github.com');
+  assert(githubFix && githubFix.includes('--dmj-surface'), 'Github.com curated rules found');
+
+  const wikipediaFix = getSiteFixCSS('en.wikipedia.org');
+  assert(wikipediaFix && wikipediaFix.includes('--dmj-border'), 'Wikipedia.org curated rules found');
+
+  const hnFix = getSiteFixCSS('news.ycombinator.com');
+  assert(hnFix && hnFix.includes('#hnmain'), 'Hacker News curated rules found');
+
+  const unknownFix = getSiteFixCSS('unknown-non-curated-site-12345.org');
+  assert(unknownFix === null, 'Non-curated site returns null fallback cleanly');
+});
+
+// ── 4. ErrorBoundary & Kill-Switch Tests ───────────────────────────────────────
+testSection('ErrorBoundary Isolation & Kill Switch', () => {
+  let killSwitched = false;
+  const boundary = new ErrorBoundary('TestBoundary', {
+    maxErrors: 3,
+    windowMs: 1000,
+    onKillSwitch: () => {
+      killSwitched = true;
+    }
+  });
+
+  // Safe run - no throw
+  const res = boundary.run(() => 42);
+  assert(res === 42, 'run() returns value when no error occurs');
+
+  // Error swallowed
+  const errorRes = boundary.run(() => {
+    throw new Error('Simulated failure');
+  });
+  assert(errorRes === undefined, 'run() safely catches error and returns undefined');
+  assert(boundary.getErrors().length === 1, 'Error was recorded in boundary history');
+
+  // Element blacklisting
+  const mockEl = { id: 'broken-element' };
+  boundary.wrapElement(mockEl, () => {
+    throw new Error('Element failure');
+  });
+  assert(boundary.isBlacklisted(mockEl), 'Element was added to blacklist');
+
+  // Triggering 3rd error -> kill switch
+  boundary.run(() => {
+    throw new Error('Third error');
+  });
+  assert(boundary.shouldKillSwitch(), 'Boundary flagged shouldKillSwitch as true');
+  assert(killSwitched, 'onKillSwitch callback was triggered');
+});
+
+// ── 5. Performance Budget Tests ────────────────────────────────────────────────
+testSection('PerformanceBudget & Timing', () => {
+  const budget = new PerformanceBudget(100);
+  assert(budget.check() === true, 'Budget starts within limit');
+  assert(budget.hasRemaining() === true, 'hasRemaining() returns true');
+  assert(budget.elapsed() >= 0, `Elapsed time is non-negative (${budget.elapsed()}ms)`);
+});
+
+// ── Summary ────────────────────────────────────────────────────────────────────
+console.log('\n========================================');
+console.log(`Results: ${passed} Passed, ${failed} Failed`);
+console.log('========================================\n');
+
+if (failed > 0) {
+  process.exit(1);
+} else {
+  console.log('🎉 All core unit tests passed cleanly!\n');
+}

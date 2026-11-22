@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <!-- Crescent moon -->
+  <path d="M80 20a44 44 0 1 0 0 88 44 44 0 0 1 0-88z"
+        fill="#bd93f9" opacity="0.85"/>
+  <!-- Four-pointed ninja star -->
+  <polygon points="64,28 72,56 100,64 72,72 64,100 56,72 28,64 56,56"
+           fill="#bd93f9" opacity="0.95"/>
+  <!-- Inner cutout for depth -->
+  <circle cx="64" cy="64" r="8" fill="#1a1a2e"/>
+</svg>

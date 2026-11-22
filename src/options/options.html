@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DarkModeJutsu Settings & Studio</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="options-layout">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="logo">🥷</span>
+        <h2>DarkModeJutsu</h2>
+      </div>
+      <nav class="nav-menu">
+        <button class="nav-item active" data-tab="general">⚙️ General Defaults</button>
+        <button class="nav-item" data-tab="theme-studio">🎨 Custom Theme Studio</button>
+        <button class="nav-item" data-tab="site-rules">🌐 Site Overrides</button>
+        <button class="nav-item" data-tab="custom-css">💻 Custom CSS Editor</button>
+        <button class="nav-item" data-tab="schedule">⏰ Night Schedule</button>
+        <button class="nav-item" data-tab="backup">💾 Backup & Sync</button>
+      </nav>
+    </aside>
+
+    <!-- Content Area -->
+    <main class="content-area">
+      <!-- 1. General Defaults -->
+      <section id="tab-general" class="tab-pane active">
+        <h1>General Settings</h1>
+        <p class="subtitle">Configure the default dark mode behavior for all websites.</p>
+
+        <div class="card form-card">
+          <div class="form-row">
+            <div>
+              <label class="form-label">Default Engine</label>
+              <div class="form-desc">Primary dark mode transformation strategy</div>
+            </div>
+            <select id="defaultEngine" class="select-input">
+              <option value="hybrid">🔀 Hybrid (Best & Progressive)</option>
+              <option value="smart-inversion">🧠 Smart Inversion (Balanced)</option>
+              <option value="css-filter">🔄 CSS Filter (Fastest)</option>
+              <option value="css-injection">💉 CSS Injection (Curated)</option>
+              <option value="element-level">🧩 Element-Level (Deep Walk)</option>
+            </select>
+          </div>
+
+          <div class="form-row">
+            <div>
+              <label class="form-label">Default Theme</label>
+              <div class="form-desc">Color palette applied when no site override exists</div>
+            </div>
+            <select id="defaultTheme" class="select-input">
+              <option value="midnight">Midnight (Pure AMOLED Black)</option>
+              <option value="charcoal">Charcoal (Classic Gray)</option>
+              <option value="warm-night">Warm Night (Sepia Night)</option>
+              <option value="nord">Nord (Arctic Palette)</option>
+              <option value="dracula">Dracula (Vampire Violet)</option>
+              <option value="solarized">Solarized (Cyan Teal)</option>
+              <option value="forest">Forest (Emerald Night)</option>
+              <option value="custom">Custom Theme</option>
+            </select>
+          </div>
+
+          <div class="form-row">
+            <div>
+              <label class="form-label">Dim Images</label>
+              <div class="form-desc">Slightly reduce image brightness in dark mode</div>
+            </div>
+            <input type="checkbox" id="defaultDimImages" class="checkbox-input">
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Custom Theme Studio -->
+      <section id="tab-theme-studio" class="tab-pane">
+        <h1>Custom Theme Studio</h1>
+        <p class="subtitle">Design your own bespoke dark mode palette with real-time preview.</p>
+
+        <div class="studio-grid">
+          <div class="card form-card">
+            <h3>Palette Colors</h3>
+            <div class="color-picker-group">
+              <label>Page Background</label>
+              <div class="color-input-wrap">
+                <input type="color" id="pickerBg" value="#121212">
+                <input type="text" id="textBg" value="#121212" class="text-input hex-input">
+              </div>
+            </div>
+            <div class="color-picker-group">
+              <label>Surface / Cards</label>
+              <div class="color-input-wrap">
+                <input type="color" id="pickerSurface" value="#1e1e1e">
+                <input type="text" id="textSurface" value="#1e1e1e" class="text-input hex-input">
+              </div>
+            </div>
+            <div class="color-picker-group">
+              <label>Primary Text</label>
+              <div class="color-input-wrap">
+                <input type="color" id="pickerText" value="#f0f0f0">
+                <input type="text" id="textText" value="#f0f0f0" class="text-input hex-input">
+              </div>
+            </div>
+            <div class="color-picker-group">
+              <label>Accent & Links</label>
+              <div class="color-input-wrap">
+                <input type="color" id="pickerAccent" value="#bd93f9">
+                <input type="text" id="textAccent" value="#bd93f9" class="text-input hex-input">
+              </div>
+            </div>
+            <div class="color-picker-group">
+              <label>Borders & Dividers</label>
+              <div class="color-input-wrap">
+                <input type="color" id="pickerBorder" value="#333333">
+                <input type="text" id="textBorder" value="#333333" class="text-input hex-input">
+              </div>
+            </div>
+
+            <button id="btnSaveCustomTheme" class="btn btn-primary" style="margin-top: 16px;">Save Custom Theme</button>
+          </div>
+
+          <!-- Live Preview -->
+          <div class="card preview-card" id="themePreviewCard">
+            <h3>Live Palette Preview</h3>
+            <div class="preview-surface" id="previewSurface">
+              <h4 id="previewTitle">Card Header Sample</h4>
+              <p id="previewText">This is how text, surfaces, and borders will appear across websites with your custom palette.</p>
+              <a href="#" id="previewLink" onclick="return false;">Sample Accent Link →</a>
+              <button class="btn" id="previewBtn">Interactive Button</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Site Overrides -->
+      <section id="tab-site-rules" class="tab-pane">
+        <h1>Per-Site Rules</h1>
+        <p class="subtitle">Customize or whitelist specific domains with unique engines or themes.</p>
+
+        <div class="card form-card">
+          <h3>Add / Update Site Override</h3>
+          <div class="site-add-form">
+            <input type="text" id="newSiteHost" placeholder="e.g. docs.google.com" class="text-input">
+            <select id="newSiteEngine" class="select-input">
+              <option value="hybrid">🔀 Hybrid</option>
+              <option value="smart-inversion">🧠 Smart Inversion</option>
+              <option value="css-filter">🔄 CSS Filter</option>
+              <option value="css-injection">💉 CSS Injection</option>
+              <option value="element-level">🧩 Element-Level</option>
+            </select>
+            <select id="newSiteTheme" class="select-input">
+              <option value="midnight">Midnight</option>
+              <option value="charcoal">Charcoal</option>
+              <option value="nord">Nord</option>
+              <option value="dracula">Dracula</option>
+              <option value="solarized">Solarized</option>
+              <option value="forest">Forest</option>
+              <option value="custom">Custom</option>
+            </select>
+            <button id="btnAddSiteOverride" class="btn btn-primary">Save Site Rule</button>
+          </div>
+        </div>
+
+        <div class="card table-card" style="margin-top: 20px;">
+          <h3>Configured Sites</h3>
+          <table class="rules-table">
+            <thead>
+              <tr>
+                <th>Domain</th>
+                <th>Engine</th>
+                <th>Theme</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="siteRulesTableBody">
+              <!-- Dynamically populated -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. Custom CSS Editor -->
+      <section id="tab-custom-css" class="tab-pane">
+        <h1>Custom CSS Editor</h1>
+        <p class="subtitle">Write tailor-made CSS overrides for any website.</p>
+
+        <div class="card form-card">
+          <div class="form-row">
+            <label class="form-label">Target Website</label>
+            <input type="text" id="cssHost" placeholder="e.g. reddit.com" class="text-input" style="max-width: 280px;">
+          </div>
+          <div style="margin-top: 14px;">
+            <label class="form-label">Custom CSS Rules</label>
+            <textarea id="cssEditor" class="code-editor" placeholder="/* Write custom CSS here */&#10;body {&#10;  background: #111 !important;&#10;}"></textarea>
+          </div>
+          <button id="btnSaveCustomCss" class="btn btn-primary" style="margin-top: 14px;">Save Custom CSS</button>
+        </div>
+      </section>
+
+      <!-- 5. Night Schedule -->
+      <section id="tab-schedule" class="tab-pane">
+        <h1>Night Schedule Automation</h1>
+        <p class="subtitle">Automatically toggle dark mode during evening and night hours.</p>
+
+        <div class="card form-card">
+          <div class="form-row">
+            <div>
+              <label class="form-label">Enable Automated Schedule</label>
+              <div class="form-desc">Dark mode turns on/off based on chosen hours</div>
+            </div>
+            <input type="checkbox" id="scheduleEnabled" class="checkbox-input">
+          </div>
+
+          <div class="form-row">
+            <div>
+              <label class="form-label">Dark Mode Start Time</label>
+              <div class="form-desc">Time in the evening to enable dark mode</div>
+            </div>
+            <input type="time" id="scheduleStart" value="20:00" class="time-input">
+          </div>
+
+          <div class="form-row">
+            <div>
+              <label class="form-label">Dark Mode End Time</label>
+              <div class="form-desc">Time in the morning to disable dark mode</div>
+            </div>
+            <input type="time" id="scheduleEnd" value="07:00" class="time-input">
+          </div>
+
+          <button id="btnSaveSchedule" class="btn btn-primary" style="margin-top: 16px;">Save Schedule</button>
+        </div>
+      </section>
+
+      <!-- 6. Backup & Export -->
+      <section id="tab-backup" class="tab-pane">
+        <h1>Backup & Sync</h1>
+        <p class="subtitle">Export or import your themes, site rules, and custom CSS configurations.</p>
+
+        <div class="card form-card">
+          <h3>Export Settings</h3>
+          <p style="color: #aaa; font-size: 0.9rem;">Download a JSON snapshot of all your settings, custom themes, and site fixes.</p>
+          <button id="btnExportSettings" class="btn btn-secondary">Export Settings JSON</button>
+
+          <hr style="border-color: #333; margin: 24px 0;">
+
+          <h3>Import Settings</h3>
+          <p style="color: #aaa; font-size: 0.9rem;">Restore or share configuration from a previously exported JSON file.</p>
+          <input type="file" id="importFileInput" accept=".json" style="display: none;">
+          <button id="btnImportSettings" class="btn btn-secondary">Import JSON File</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="options.js" type="module"></script>
+</body>
+</html>
