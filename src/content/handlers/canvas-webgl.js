@@ -6,6 +6,7 @@
  */
 
 import { ELEMENT_TYPES } from '../../shared/constants.js';
+import { isPDFCanvas } from './pdf-viewer.js';
 
 const SKIP_ATTR = 'data-dmj-skip';
 
@@ -18,6 +19,8 @@ const SKIP_ATTR = 'data-dmj-skip';
  */
 export function shouldHandle(element, elementType) {
   try {
+    // PDF page canvases must be darkened by the PDF shader, not skipped
+    if (element && isPDFCanvas(element)) return false;
     if (elementType) return elementType === ELEMENT_TYPES.CANVAS;
     return !!(element && element.tagName && element.tagName.toUpperCase() === 'CANVAS');
   } catch {

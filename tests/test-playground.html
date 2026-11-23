@@ -342,6 +342,34 @@
         <p style="font-size: 0.85rem; color: var(--text-muted);">Web Components using modern <code>adoptedStyleSheets</code> (Lit, Fast, React 19).</p>
         <div id="adoptedHost"></div>
       </div>
+
+      <!-- 8. PDF Viewer & Canvas Recoloring Shader -->
+      <div class="card" id="pdf-viewer-card" style="grid-column: 1 / -1;">
+        <h2>8. PDF Viewer & Canvas Recoloring Shader</h2>
+        <p style="font-size: 0.85rem; color: var(--text-muted);">Simulated PDF.js / Chromium PDF viewer. Canvas page is recolored with balanced shader; toolbars remain native.</p>
+        
+        <div id="viewerContainer" class="pdfViewer" style="border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; background: #525659;">
+          <!-- PDF Toolbar (Excluded from inversion) -->
+          <div id="toolbar" class="toolbar" style="display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; background: #323639; color: #f1f1f1; border-bottom: 1px solid #212529;">
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <span style="font-size: 13px; font-weight: bold;">Document.pdf</span>
+              <span style="font-size: 12px; opacity: 0.7;">(Page 1 of 4)</span>
+            </div>
+            <div style="display: flex; gap: 8px;">
+              <button class="btn" style="padding: 4px 10px; font-size: 12px;">Zoom In</button>
+              <button class="btn" style="padding: 4px 10px; font-size: 12px;">Zoom Out</button>
+              <button class="btn" style="padding: 4px 10px; font-size: 12px;">Print</button>
+            </div>
+          </div>
+          
+          <!-- PDF Page Canvas (Recolored by PDF Shader) -->
+          <div style="display: flex; justify-content: center; padding: 20px;">
+            <div class="page pdf-page" style="background: #ffffff; padding: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.3); border-radius: 4px;">
+              <canvas id="pdfCanvas" class="pdf-canvas" data-page-number="1" width="460" height="240"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -438,6 +466,48 @@
         <div class="component-badge">Lit / Constructable Sheet</div>
         <p style="margin: 0; font-size: 0.9rem;">Modern Web Component rendered with <code>adoptedStyleSheets</code>.</p>
       `;
+    }
+
+    // 5. Draw mock PDF document canvas
+    const pdfCvs = document.getElementById('pdfCanvas');
+    if (pdfCvs) {
+      const pctx = pdfCvs.getContext('2d');
+      pctx.fillStyle = '#ffffff';
+      pctx.fillRect(0, 0, pdfCvs.width, pdfCvs.height);
+      
+      // Header
+      pctx.fillStyle = '#0f172a';
+      pctx.font = 'bold 16px sans-serif';
+      pctx.fillText('FINANCIAL REPORT — Q4 OVERVIEW', 24, 36);
+      
+      // Divider
+      pctx.strokeStyle = '#cbd5e1';
+      pctx.lineWidth = 1;
+      pctx.beginPath();
+      pctx.moveTo(24, 48);
+      pctx.lineTo(436, 48);
+      pctx.stroke();
+
+      // Body lines
+      pctx.fillStyle = '#334155';
+      pctx.font = '12px sans-serif';
+      pctx.fillText('Executive Summary: Revenue grew by 24% year-over-year.', 24, 72);
+      pctx.fillText('Operational expenses remained within target projections.', 24, 92);
+      pctx.fillText('Key growth vectors include cloud platform expansion and enterprise subscriptions.', 24, 112);
+
+      // Mini chart inside PDF
+      pctx.fillStyle = '#3b82f6';
+      pctx.fillRect(24, 140, 60, 60);
+      pctx.fillStyle = '#10b981';
+      pctx.fillRect(94, 120, 60, 80);
+      pctx.fillStyle = '#f59e0b';
+      pctx.fillRect(164, 100, 60, 100);
+      pctx.fillStyle = '#6366f1';
+      pctx.fillRect(234, 80, 60, 120);
+
+      pctx.fillStyle = '#64748b';
+      pctx.font = '10px sans-serif';
+      pctx.fillText('Figure 1.1: Growth by Quarter (Q1-Q4)', 24, 220);
     }
   </script>
 </body>

@@ -4,6 +4,7 @@
  */
 
 import { ELEMENT_TYPES } from '../../shared/constants.js';
+import { isPDFElement } from '../handlers/pdf-viewer.js';
 
 /** Tag names that represent media elements. */
 const MEDIA_TAGS = new Set(['IMG', 'VIDEO', 'AUDIO', 'PICTURE', 'SOURCE']);
@@ -32,6 +33,9 @@ export function classifyElement(element) {
     if (!element || !element.tagName) return ELEMENT_TYPES.SKIP;
 
     const tag = element.tagName.toUpperCase();
+
+    // PDF Elements (Embeds, PDF.js canvases, viewer elements) ---------------
+    if (isPDFElement(element)) return ELEMENT_TYPES.PDF;
 
     // Media ------------------------------------------------------------------
     if (MEDIA_TAGS.has(tag)) return ELEMENT_TYPES.MEDIA;

@@ -32,6 +32,7 @@ Advanced Manifest V3 Chrome extension providing multiple dark mode rendering eng
 - **Configuration Portability**: Export and import settings, rules, and custom themes as JSON.
 
 ### Web Element Safeguards
+- **PDF Viewer Darkening & Canvas Shader**: Specialized high-contrast balanced recoloring shader for Chromium embedded PDFs and web-based canvas viewers (PDF.js) while preserving toolbar controls, navigation UI, and print fidelity.
 - **Modern Web Components & Constructable Stylesheets**: Deep Shadow DOM traversal and companion constructable stylesheet adoption (`document.adoptedStyleSheets` and `shadowRoot.adoptedStyleSheets`) with prototype setter interception for frameworks like Lit, Fast, and React 19.
 - **Canvas and WebGL**: Automatically detects and preserves 2D and 3D contexts to prevent graphical distortion.
 - **Embedded Maps**: Excludes interactive map tiles (Google Maps, Mapbox, Leaflet).
@@ -72,7 +73,7 @@ Advanced Manifest V3 Chrome extension providing multiple dark mode rendering eng
 ```bash
 node tests/test-suite.js
 ```
-Runs 95 assertions validating color math, WCAG luminance calculations, element classification, engine registration, theme presets, CSS sanitization, constructable stylesheet adoption, error boundaries, and performance budgets.
+Runs 117 assertions validating color math, WCAG luminance calculations, element classification, engine registration, theme presets, CSS sanitization, constructable stylesheet adoption, PDF viewer canvas shader recoloring, error boundaries, and performance budgets.
 
 ### Manifest and Bundle Verification
 ```bash

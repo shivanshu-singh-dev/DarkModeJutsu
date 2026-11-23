@@ -20,6 +20,7 @@ import * as elementLevelEngine from './engines/element-level.js';
 import * as hybridEngine from './engines/hybrid.js';
 import { applyCustomCSS, removeCustomCSS } from './handlers/custom-css.js';
 import * as readerMode from './handlers/reader-mode.js';
+import * as pdfViewer from './handlers/pdf-viewer.js';
 
 /** Engine map keyed by engine constant values. */
 const engineMap = {
@@ -122,6 +123,9 @@ function activate(engineKey, themeKey) {
     // Apply brightness, contrast adjustments, and dim images
     applyAdjustments(activeSettings.contrast, activeSettings.brightness, activeSettings.dimImages, engineKey);
 
+    // Apply PDF viewer dark mode rules
+    pdfViewer.apply(theme);
+
     currentEngineKey = engineKey;
     currentThemeKey = themeKey;
     isEnabled = true;
@@ -144,6 +148,7 @@ function deactivate() {
     removeCustomCSS();
     applyAdjustments(100, 100, false);
     readerMode.disable();
+    pdfViewer.remove();
     isEnabled = false;
   } catch (err) {
     console.error('[DarkModeJutsu] Deactivation failed:', err);

@@ -37,6 +37,7 @@ export const ELEMENT_TYPES = {
   SHADOW_CLOSED: 'shadow-closed',
   MAP: 'map',
   CODE_EDITOR: 'code-editor',
+  PDF: 'pdf',
   SKIP: 'skip'
 };
 

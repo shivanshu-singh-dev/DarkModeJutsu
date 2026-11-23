@@ -17,6 +17,7 @@ import * as formsHandler from '../handlers/forms.js';
 import * as iframesHandler from '../handlers/iframes.js';
 import * as canvasHandler from '../handlers/canvas-webgl.js';
 import * as svgHandler from '../handlers/svg.js';
+import * as pdfViewer from '../handlers/pdf-viewer.js';
 import { injectShadowTheme, removeShadowTheme } from '../handlers/shadow-dom.js';
 import {
   injectAdoptedDarkSheet,
@@ -62,6 +63,9 @@ function styleElement(element, theme, errorBoundary) {
         break;
       case ELEMENT_TYPES.SVG:
         svgHandler.handle(element, theme);
+        break;
+      case ELEMENT_TYPES.PDF:
+        pdfViewer.handle(element, theme);
         break;
       case ELEMENT_TYPES.SHADOW_OPEN:
         if (element.shadowRoot) {
@@ -168,6 +172,7 @@ export function remove() {
     iframesHandler.restore();
     canvasHandler.restore();
     svgHandler.restore();
+    pdfViewer.restore();
 
     document.documentElement.style.colorScheme = '';
     applied = false;

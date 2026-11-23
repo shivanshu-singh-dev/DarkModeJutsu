@@ -17,6 +17,15 @@ import {
   removeAdoptedDarkSheet,
   handleElementShadowAdopted,
 } from '../src/content/handlers/adopted-stylesheets.js';
+import {
+  isPDFUrl,
+  isPDFElement,
+  isPDFCanvas,
+  generatePDFDarkCSS,
+  PDF_SHADER_FILTER,
+  handle as handlePDFElement,
+  restore as restorePDFElement,
+} from '../src/content/handlers/pdf-viewer.js';
 import { ErrorBoundary } from '../src/content/utils/error-boundary.js';
 import { PerformanceBudget } from '../src/content/utils/performance.js';
 import { ENGINES, THEMES, ELEMENT_TYPES, DEFAULTS } from '../src/shared/constants.js';
@@ -338,6 +347,77 @@ testSection('Constructable Stylesheets (adoptedStyleSheets & Web Components)', (
   } finally {
     globalThis.CSSStyleSheet = prevCSSStyleSheet;
   }
+});
+
+// ── 7. PDF Viewer Darkening & Canvas Recoloring Shader ─────────────────────────
+testSection('PDF Viewer Darkening & Canvas Recoloring Shader', () => {
+  const midnight = THEME_PRESETS[THEMES.MIDNIGHT];
+
+  // 1. URL detection
+  assert(isPDFUrl('https://example.com/docs/manual.pdf') === true, 'Detects .pdf extension');
+  assert(isPDFUrl('https://example.com/view?file=paper.pdf') === true, 'Detects file=*.pdf query param');
+  assert(isPDFUrl('https://example.com/viewer.html?pdf=guide.pdf') === true, 'Detects pdf=*.pdf query param');
+  assert(isPDFUrl('https://example.com/page.html') === false, 'Normal HTML page returns false');
+
+  // 2. Element detection
+  const mockEmbed = { tagName: 'EMBED', type: 'application/pdf', hasAttribute: () => false };
+  assert(isPDFElement(mockEmbed) === true, 'EMBED with application/pdf is recognized as PDF element');
+
+  const mockObject = { tagName: 'OBJECT', type: 'application/pdf', hasAttribute: () => false };
+  assert(isPDFElement(mockObject) === true, 'OBJECT with application/pdf is recognized as PDF element');
+
+  const mockPdfViewerTag = { tagName: 'PDF-VIEWER', hasAttribute: () => false };
+  assert(isPDFElement(mockPdfViewerTag) === true, 'PDF-VIEWER tag recognized as PDF element');
+
+  const mockPdfCanvas = {
+    tagName: 'CANVAS',
+    hasAttribute: (attr) => attr === 'data-page-number',
+    classList: { contains: () => false },
+  };
+  assert(isPDFCanvas(mockPdfCanvas) === true, 'Canvas with data-page-number recognized as PDF canvas');
+  assert(isPDFElement(mockPdfCanvas) === true, 'PDF canvas is also recognized as PDF element');
+
+  const mockRegularCanvas = {
+    tagName: 'CANVAS',
+    hasAttribute: () => false,
+    classList: { contains: () => false },
+  };
+  assert(isPDFCanvas(mockRegularCanvas) === false, 'Regular canvas is not flagged as PDF canvas');
+
+  // 3. Classifier integration
+  assert(classifyElement(mockEmbed) === ELEMENT_TYPES.PDF, 'classifyElement maps PDF embed to ELEMENT_TYPES.PDF');
+  assert(classifyElement(mockPdfCanvas) === ELEMENT_TYPES.PDF, 'classifyElement maps PDF canvas to ELEMENT_TYPES.PDF');
+  assert(shouldSkipElement(mockPdfCanvas, ELEMENT_TYPES.PDF) === false, 'PDF canvas is not skipped by classifier');
+
+  // 4. CSS shader generation
+  const pdfCSS = generatePDFDarkCSS(midnight);
+  assert(pdfCSS.includes(PDF_SHADER_FILTER), 'PDF CSS includes balanced shader filter');
+  assert(pdfCSS.includes('#toolbar'), 'PDF CSS preserves toolbar controls');
+  assert(pdfCSS.includes('filter: none !important'), 'PDF CSS explicitly protects toolbars with filter: none');
+  assert(pdfCSS.includes('@media print'), 'PDF CSS includes print safety media query');
+  assert(pdfCSS.includes(midnight.bg), 'PDF CSS uses active theme background color');
+
+  // 5. Element handling and restoration
+  const styleObj = {
+    setProperty: (prop, val) => { styleObj[prop] = val; },
+    removeProperty: (prop) => { delete styleObj[prop]; },
+  };
+  const mockElement = {
+    tagName: 'CANVAS',
+    attributes: {},
+    hasAttribute: (name) => name in mockElement.attributes,
+    setAttribute: (name, val) => { mockElement.attributes[name] = val; },
+    removeAttribute: (name) => { delete mockElement.attributes[name]; },
+    style: styleObj,
+  };
+
+  handlePDFElement(mockElement, midnight);
+  assert(mockElement.attributes['data-dmj-pdf'] === 'canvas', 'handlePDFElement sets data-dmj-pdf attribute');
+  assert(mockElement.style['filter'] === PDF_SHADER_FILTER, 'handlePDFElement applies balanced shader filter');
+
+  restorePDFElement(mockElement);
+  assert(!('data-dmj-pdf' in mockElement.attributes), 'restorePDFElement cleans up attribute');
+  assert(!('filter' in mockElement.style), 'restorePDFElement removes filter property');
 });
 
 // ── Summary ────────────────────────────────────────────────────────────────────

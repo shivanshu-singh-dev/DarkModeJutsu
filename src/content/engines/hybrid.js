@@ -21,6 +21,7 @@ import * as mediaHandler from '../handlers/media.js';
 import * as formsHandler from '../handlers/forms.js';
 import * as iframesHandler from '../handlers/iframes.js';
 import * as canvasHandler from '../handlers/canvas-webgl.js';
+import * as pdfViewer from '../handlers/pdf-viewer.js';
 import { injectShadowTheme, removeShadowTheme } from '../handlers/shadow-dom.js';
 import {
   injectAdoptedDarkSheet,
@@ -159,6 +160,10 @@ function processElement(element, theme, errorBoundary) {
           injectShadowTheme(element.shadowRoot, theme);
           walkDOM(element.shadowRoot, (child) => processElement(child, theme, errorBoundary));
         }
+        break;
+
+      case ELEMENT_TYPES.PDF:
+        pdfViewer.handle(element, theme);
         break;
 
       case ELEMENT_TYPES.STANDARD:
@@ -368,6 +373,7 @@ export function remove() {
     formsHandler.restore();
     iframesHandler.restore();
     canvasHandler.restore();
+    pdfViewer.restore();
 
     // Remove print safety
     removePrintSafety();
