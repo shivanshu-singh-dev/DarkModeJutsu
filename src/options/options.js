@@ -5,6 +5,14 @@
 import { getSettings, saveSettings, setSiteOverride, removeSiteOverride, saveCustomTheme, getCustomCss, saveCustomCss } from '../shared/storage.js';
 import { getRemoteFixesCache } from '../shared/remote-fixes.js';
 import { MESSAGES, DEFAULTS } from '../shared/constants.js';
+import {
+  SHORTCUT_ACTIONS,
+  CHROME_SHORTCUTS_URL,
+  parseKeyboardEvent,
+  formatShortcutParts,
+  findDuplicateShortcut,
+  openChromeShortcutsPage
+} from '../shared/shortcuts.js';
 
 let currentSettings = { ...DEFAULTS };
 
@@ -60,6 +68,15 @@ const scheduleStart = document.getElementById('scheduleStart');
 const scheduleEnd = document.getElementById('scheduleEnd');
 const btnSaveSchedule = document.getElementById('btnSaveSchedule');
 
+// Keyboard Shortcuts
+const chromeCommandsList = document.getElementById('chromeCommandsList');
+const chromeShortcutsNotice = document.getElementById('chromeShortcutsNotice');
+const btnOpenChromeShortcuts = document.getElementById('btnOpenChromeShortcuts');
+const btnRefreshCommands = document.getElementById('btnRefreshCommands');
+const inPageShortcutsList = document.getElementById('inPageShortcutsList');
+const btnResetShortcuts = document.getElementById('btnResetShortcuts');
+const shortcutRecorderStatus = document.getElementById('shortcutRecorderStatus');
+
 // Backup & Sync
 const btnExportSettings = document.getElementById('btnExportSettings');
 const btnImportSettings = document.getElementById('btnImportSettings');
@@ -67,15 +84,20 @@ const importFileInput = document.getElementById('importFileInput');
 
 // ── Tab Navigation ────────────────────────────────────────────────────────────
 
+function activateTab(tabId) {
+  const targetBtn = Array.from(navItems).find((b) => b.dataset.tab === tabId);
+  const targetPane = document.getElementById(`tab-${tabId}`);
+  if (!targetBtn || !targetPane) return;
+
+  navItems.forEach((b) => b.classList.remove('active'));
+  tabPanes.forEach((p) => p.classList.remove('active'));
+  targetBtn.classList.add('active');
+  targetPane.classList.add('active');
+}
+
 navItems.forEach((btn) => {
   btn.addEventListener('click', () => {
-    const tabId = btn.dataset.tab;
-    navItems.forEach((b) => b.classList.remove('active'));
-    tabPanes.forEach((p) => p.classList.remove('active'));
-
-    btn.classList.add('active');
-    const targetPane = document.getElementById(`tab-${tabId}`);
-    if (targetPane) targetPane.classList.add('active');
+    activateTab(btn.dataset.tab);
   });
 });
 
@@ -150,6 +172,10 @@ async function loadAllSettings() {
     scheduleStart.value = currentSettings.schedule.startTime || '20:00';
     scheduleEnd.value = currentSettings.schedule.endTime || '07:00';
   }
+
+  // 5. Keyboard Shortcuts
+  await renderChromeCommands();
+  renderInPageShortcuts();
 }
 
 // ── Event Handlers ────────────────────────────────────────────────────────────
@@ -344,5 +370,284 @@ importFileInput.addEventListener('change', (e) => {
   reader.readAsText(file);
 });
 
+// ── Keyboard Shortcuts & Key Recorder ─────────────────────────────────────────
+
+let activeRecordingActionId = null;
+let recorderCleanup = null;
+
+/**
+ * Helper to populate a shortcut badge element with <kbd> keycaps or "Not set".
+ * @param {HTMLElement} badgeEl
+ * @param {string} combo
+ * @param {boolean} [isRecording=false]
+ */
+function renderShortcutBadge(badgeEl, combo, isRecording = false) {
+  badgeEl.textContent = '';
+  badgeEl.classList.remove('recording', 'unset');
+
+  if (isRecording) {
+    badgeEl.classList.add('recording');
+    badgeEl.textContent = combo ? `${combo}...` : 'Press keys...';
+    return;
+  }
+
+  const parts = formatShortcutParts(combo);
+  if (parts.length === 0) {
+    badgeEl.classList.add('unset');
+    badgeEl.textContent = 'Not set';
+    return;
+  }
+
+  parts.forEach((part, idx) => {
+    const kbd = document.createElement('kbd');
+    kbd.textContent = part;
+    badgeEl.appendChild(kbd);
+    if (idx < parts.length - 1) {
+      badgeEl.appendChild(document.createTextNode('+'));
+    }
+  });
+}
+
+function showRecorderStatus(message, isError = false) {
+  if (!shortcutRecorderStatus) return;
+  if (!message) {
+    shortcutRecorderStatus.style.display = 'none';
+    shortcutRecorderStatus.textContent = '';
+    shortcutRecorderStatus.classList.remove('error');
+    return;
+  }
+  shortcutRecorderStatus.style.display = 'block';
+  shortcutRecorderStatus.textContent = message;
+  shortcutRecorderStatus.classList.toggle('error', isError);
+}
+
+function stopActiveRecording() {
+  if (typeof recorderCleanup === 'function') {
+    recorderCleanup();
+    recorderCleanup = null;
+  }
+  activeRecordingActionId = null;
+}
+
+/**
+ * Queries chrome.commands.getAll() and renders active Chrome global commands.
+ */
+async function renderChromeCommands() {
+  if (!chromeCommandsList) return;
+  chromeCommandsList.textContent = '';
+
+  try {
+    if (!chrome.commands?.getAll) {
+      const msg = document.createElement('div');
+      msg.className = 'form-desc';
+      msg.textContent = 'Chrome commands API unavailable in this context.';
+      chromeCommandsList.appendChild(msg);
+      return;
+    }
+
+    const commands = await chrome.commands.getAll();
+    if (!commands || commands.length === 0) {
+      const msg = document.createElement('div');
+      msg.className = 'form-desc';
+      msg.textContent = 'No extension commands registered.';
+      chromeCommandsList.appendChild(msg);
+      return;
+    }
+
+    for (const cmd of commands) {
+      if (cmd.name === '_execute_action') continue;
+
+      const row = document.createElement('div');
+      row.className = 'shortcut-row';
+
+      const info = document.createElement('div');
+      const label = document.createElement('div');
+      label.className = 'form-label';
+      label.textContent = cmd.description || cmd.name;
+      const desc = document.createElement('div');
+      desc.className = 'form-desc';
+      desc.textContent = `Command ID: ${cmd.name}`;
+      info.appendChild(label);
+      info.appendChild(desc);
+
+      const controls = document.createElement('div');
+      controls.className = 'shortcut-controls';
+
+      const badge = document.createElement('div');
+      badge.className = 'shortcut-badge';
+      renderShortcutBadge(badge, cmd.shortcut || '');
+      controls.appendChild(badge);
+
+      row.appendChild(info);
+      row.appendChild(controls);
+      chromeCommandsList.appendChild(row);
+    }
+  } catch (err) {
+    const msg = document.createElement('div');
+    msg.className = 'form-desc';
+    msg.textContent = `Unable to query Chrome commands: ${err.message}`;
+    chromeCommandsList.appendChild(msg);
+  }
+}
+
+/**
+ * Renders customizable in-page shortcuts with interactive key recorder controls.
+ */
+function renderInPageShortcuts() {
+  if (!inPageShortcutsList) return;
+  stopActiveRecording();
+  inPageShortcutsList.textContent = '';
+
+  const shortcuts = { ...DEFAULTS.shortcuts, ...(currentSettings.shortcuts || {}) };
+
+  for (const action of SHORTCUT_ACTIONS) {
+    const row = document.createElement('div');
+    row.className = 'shortcut-row';
+
+    const info = document.createElement('div');
+    const label = document.createElement('div');
+    label.className = 'form-label';
+    label.textContent = action.label;
+    const desc = document.createElement('div');
+    desc.className = 'form-desc';
+    desc.textContent = action.description;
+    info.appendChild(label);
+    info.appendChild(desc);
+
+    const controls = document.createElement('div');
+    controls.className = 'shortcut-controls';
+
+    const badge = document.createElement('div');
+    badge.className = 'shortcut-badge';
+    renderShortcutBadge(badge, shortcuts[action.id] || '');
+
+    const btnRecord = document.createElement('button');
+    btnRecord.className = 'btn btn-secondary btn-sm';
+    btnRecord.textContent = 'Record';
+
+    const btnClear = document.createElement('button');
+    btnClear.className = 'btn btn-secondary btn-sm';
+    btnClear.textContent = 'Clear';
+
+    btnRecord.addEventListener('click', () => {
+      if (activeRecordingActionId === action.id) {
+        stopActiveRecording();
+        renderShortcutBadge(badge, shortcuts[action.id] || '', false);
+        btnRecord.textContent = 'Record';
+        showRecorderStatus('');
+        return;
+      }
+
+      stopActiveRecording();
+      activeRecordingActionId = action.id;
+      btnRecord.textContent = 'Cancel';
+      renderShortcutBadge(badge, '', true);
+      showRecorderStatus(`Listening for "${action.label}"... Press Ctrl/Alt/Cmd + Key, or Esc to cancel.`);
+
+      const onKeyDown = async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+
+        const parsed = parseKeyboardEvent(e);
+        if (parsed.cancelled) {
+          stopActiveRecording();
+          renderInPageShortcuts();
+          showRecorderStatus('Recording cancelled.');
+          return;
+        }
+
+        if (parsed.isModifierOnly) {
+          renderShortcutBadge(badge, parsed.combo, true);
+          return;
+        }
+
+        if (!parsed.isValid) {
+          showRecorderStatus(parsed.reason || 'Invalid shortcut combination.', true);
+          return;
+        }
+
+        const duplicateActionId = findDuplicateShortcut(shortcuts, action.id, parsed.combo);
+        if (duplicateActionId) {
+          const conflictMeta = SHORTCUT_ACTIONS.find((a) => a.id === duplicateActionId);
+          showRecorderStatus(
+            `Shortcut ${parsed.combo} is already assigned to "${conflictMeta?.label || duplicateActionId}".`,
+            true
+          );
+          return;
+        }
+
+        const updatedShortcuts = { ...shortcuts, [action.id]: parsed.combo };
+        currentSettings = { ...currentSettings, shortcuts: updatedShortcuts };
+        await saveSettings({ shortcuts: updatedShortcuts });
+
+        stopActiveRecording();
+        renderInPageShortcuts();
+        showRecorderStatus(`Saved "${parsed.combo}" for ${action.label}.`);
+      };
+
+      window.addEventListener('keydown', onKeyDown, true);
+      recorderCleanup = () => {
+        window.removeEventListener('keydown', onKeyDown, true);
+      };
+    });
+
+    btnClear.addEventListener('click', async () => {
+      stopActiveRecording();
+      const updatedShortcuts = { ...shortcuts, [action.id]: '' };
+      currentSettings = { ...currentSettings, shortcuts: updatedShortcuts };
+      await saveSettings({ shortcuts: updatedShortcuts });
+      renderInPageShortcuts();
+      showRecorderStatus(`Cleared shortcut for ${action.label}.`);
+    });
+
+    controls.appendChild(badge);
+    controls.appendChild(btnRecord);
+    controls.appendChild(btnClear);
+
+    row.appendChild(info);
+    row.appendChild(controls);
+    inPageShortcutsList.appendChild(row);
+  }
+}
+
+if (btnOpenChromeShortcuts) {
+  btnOpenChromeShortcuts.addEventListener('click', async () => {
+    const opened = await openChromeShortcutsPage();
+    if (chromeShortcutsNotice) {
+      chromeShortcutsNotice.style.display = 'block';
+      chromeShortcutsNotice.textContent = opened
+        ? `Opened ${CHROME_SHORTCUTS_URL}. Return here and click Refresh after changing your global shortcuts.`
+        : `Please open ${CHROME_SHORTCUTS_URL} directly in your browser address bar.`;
+    }
+  });
+}
+
+if (btnRefreshCommands) {
+  btnRefreshCommands.addEventListener('click', async () => {
+    await renderChromeCommands();
+  });
+}
+
+if (btnResetShortcuts) {
+  btnResetShortcuts.addEventListener('click', async () => {
+    stopActiveRecording();
+    const defaults = { ...DEFAULTS.shortcuts };
+    currentSettings = { ...currentSettings, shortcuts: defaults };
+    await saveSettings({ shortcuts: defaults });
+    renderInPageShortcuts();
+    showRecorderStatus('All in-page shortcuts reset to defaults.');
+  });
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    renderChromeCommands();
+  }
+});
+
 // Init
-document.addEventListener('DOMContentLoaded', loadAllSettings);
+document.addEventListener('DOMContentLoaded', async () => {
+  const hashTab = window.location.hash ? window.location.hash.slice(1) : '';
+  if (hashTab) activateTab(hashTab);
+  await loadAllSettings();
+});

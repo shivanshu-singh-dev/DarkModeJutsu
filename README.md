@@ -29,6 +29,7 @@ Advanced Manifest V3 Chrome extension providing multiple dark mode rendering eng
 - **Night Schedule**: Automated activation during evening and night hours using local alarms.
 - **Custom CSS Editor**: Write and persist domain-specific CSS overrides directly in extension storage.
 - **Context Menus**: Quick access to toggle dark mode, switch engines, or open Reader Mode directly from the right-click menu.
+- **Customizable Keyboard Shortcuts**: View and deep-link to Chrome global extension hotkeys (`chrome://extensions/shortcuts`), or bind custom in-page shortcuts via an interactive key recorder for site toggling, Reader Mode, theme cycling, and engine switching.
 - **Configuration Portability**: Export and import settings, rules, and custom themes as JSON.
 
 ### Web Element Safeguards
@@ -73,7 +74,7 @@ Advanced Manifest V3 Chrome extension providing multiple dark mode rendering eng
 ```bash
 node tests/test-suite.js
 ```
-Runs 117 assertions validating color math, WCAG luminance calculations, element classification, engine registration, theme presets, CSS sanitization, constructable stylesheet adoption, PDF viewer canvas shader recoloring, error boundaries, and performance budgets.
+Runs 136 assertions validating color math, WCAG luminance calculations, element classification, engine registration, theme presets, CSS sanitization, constructable stylesheet adoption, PDF viewer canvas shader recoloring, keyboard shortcut parsing, error boundaries, and performance budgets.
 
 ### Manifest and Bundle Verification
 ```bash

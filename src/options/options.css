@@ -305,3 +305,113 @@ h1 {
   line-height: 1.5;
   outline: none;
 }
+
+/* Keyboard Shortcuts */
+.shortcut-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #24242d;
+  margin-bottom: 8px;
+}
+
+.shortcut-card-header h3 {
+  margin: 0 0 4px;
+  font-size: 1.05rem;
+  color: #ffffff;
+}
+
+.shortcut-header-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.btn-sm {
+  padding: 7px 12px;
+  font-size: 0.82rem;
+}
+
+.shortcuts-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.shortcut-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid #24242d;
+}
+
+.shortcut-row:last-child {
+  border-bottom: none;
+}
+
+.shortcut-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.shortcut-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 120px;
+  justify-content: center;
+  padding: 6px 10px;
+  background: #22222a;
+  border: 1px solid #363644;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  color: #e2e8f0;
+}
+
+.shortcut-badge.recording {
+  border-color: #bd93f9;
+  background: #2b233a;
+  color: #bd93f9;
+  animation: dmj-pulse 1.2s infinite ease-in-out;
+}
+
+.shortcut-badge.unset {
+  color: #64748b;
+  font-style: italic;
+}
+
+.shortcut-badge kbd {
+  background: #141419;
+  border: 1px solid #3c3c4d;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-family: Consolas, monospace;
+  font-size: 0.78rem;
+  color: #ffffff;
+}
+
+.shortcut-hint {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #22222a;
+  border-left: 3px solid #bd93f9;
+  color: #cbd5e1;
+  font-size: 0.84rem;
+}
+
+.shortcut-hint.error {
+  border-left-color: #ef4444;
+  color: #fca5a5;
+}
+
+@keyframes dmj-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(189, 147, 249, 0.35); }
+  50% { box-shadow: 0 0 0 4px rgba(189, 147, 249, 0.15); }
+}

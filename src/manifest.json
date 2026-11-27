@@ -40,6 +40,9 @@
         "default": "Alt+Shift+D"
       },
       "description": "Toggle dark mode"
+    },
+    "toggle-reader-mode": {
+      "description": "Toggle Reader Mode on active tab"
     }
   }
 }

@@ -434,9 +434,20 @@ body {
 
 .shortcut {
   font-size: 11px;
-  color: #666;
+  color: #888;
   background: #252525;
   padding: 4px 8px;
   border-radius: 4px;
+  border: 1px solid transparent;
   font-family: 'SF Mono', 'Cascadia Code', Consolas, monospace;
+}
+
+.shortcut-btn {
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.shortcut-btn:hover {
+  color: #bd93f9;
+  border-color: #bd93f9;
 }

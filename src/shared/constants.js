@@ -74,6 +74,12 @@ export const DEFAULTS = {
     startTime: '20:00',
     endTime: '07:00'
   },
+  shortcuts: {
+    toggleSite: 'Alt+Shift+S',
+    toggleReaderMode: 'Alt+Shift+R',
+    cycleTheme: 'Alt+Shift+T',
+    cycleEngine: 'Alt+Shift+E'
+  },
   readerMode: false
 };
 

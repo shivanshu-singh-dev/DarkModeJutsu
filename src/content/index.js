@@ -8,10 +8,11 @@
  * - Handle runtime messages (toggle, engine switch, theme switch, etc.)
  */
 
-import { ENGINES, MESSAGES, DEFAULTS } from '../shared/constants.js';
+import { ENGINES, THEMES, MESSAGES, DEFAULTS } from '../shared/constants.js';
 import { getSettings, getSiteOverride, setSiteOverride, getCustomCss } from '../shared/storage.js';
 import { getRemoteFixesCache } from '../shared/remote-fixes.js';
 import { onMessage } from '../shared/messaging.js';
+import { matchesShortcut } from '../shared/shortcuts.js';
 import { getTheme } from './themes/index.js';
 import * as cssFilterEngine from './engines/css-filter.js';
 import * as smartInversionEngine from './engines/smart-inversion.js';
@@ -252,6 +253,9 @@ onMessage((message, _sender) => {
 
     case MESSAGES.STATE_CHANGED:
       return (async () => {
+        if (data?.shortcuts) {
+          activeSettings.shortcuts = { ...DEFAULTS.shortcuts, ...data.shortcuts };
+        }
         deactivate();
         await init();
         return { success: true };
@@ -261,6 +265,147 @@ onMessage((message, _sender) => {
       return undefined;
   }
 });
+
+// ── In-Page Custom Keyboard Shortcuts ─────────────────────────────────────────
+
+const TOAST_ID = 'dmj-shortcut-toast';
+let toastTimer = null;
+
+/**
+ * Displays a brief, non-intrusive status toast when triggering an in-page shortcut.
+ * @param {string} label
+ */
+function showShortcutToast(label) {
+  try {
+    const parent = document.body || document.documentElement;
+    if (!parent) return;
+
+    let toast = document.getElementById(TOAST_ID);
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = TOAST_ID;
+      toast.style.cssText = [
+        'position:fixed',
+        'bottom:20px',
+        'right:20px',
+        'z-index:2147483647',
+        'background:rgba(20,20,26,0.92)',
+        'color:#f8fafc',
+        'border:1px solid rgba(189,147,249,0.55)',
+        'border-radius:8px',
+        'padding:8px 14px',
+        'font-family:system-ui,-apple-system,sans-serif',
+        'font-size:13px',
+        'font-weight:600',
+        'box-shadow:0 6px 20px rgba(0,0,0,0.4)',
+        'pointer-events:none',
+        'transition:opacity 0.2s ease'
+      ].join(';');
+      parent.appendChild(toast);
+    }
+
+    toast.textContent = label;
+    toast.style.opacity = '1';
+
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toast.style.opacity = '0';
+      setTimeout(() => toast.remove(), 220);
+    }, 1400);
+  } catch {
+    // swallow
+  }
+}
+
+const THEME_CYCLE_ORDER = [
+  THEMES.MIDNIGHT,
+  THEMES.CHARCOAL,
+  THEMES.WARM_NIGHT,
+  THEMES.NORD,
+  THEMES.DRACULA,
+  THEMES.SOLARIZED,
+  THEMES.FOREST
+];
+
+const ENGINE_CYCLE_ORDER = [
+  ENGINES.HYBRID,
+  ENGINES.SMART_INVERSION,
+  ENGINES.CSS_FILTER,
+  ENGINES.CSS_INJECTION,
+  ENGINES.ELEMENT_LEVEL
+];
+
+/**
+ * Handles customizable in-page keyboard shortcuts configured in Options UI.
+ * @param {KeyboardEvent} event
+ */
+async function handleCustomShortcutKeydown(event) {
+  try {
+    const shortcuts = activeSettings?.shortcuts;
+    if (!shortcuts) return;
+
+    if (matchesShortcut(event, shortcuts.toggleSite)) {
+      event.preventDefault();
+      event.stopPropagation();
+      const nextEnabled = !isEnabled;
+      const existing = await getSiteOverride(hostname);
+      const override = { ...(existing || {}), enabled: nextEnabled };
+      await setSiteOverride(hostname, override);
+      deactivate();
+      if (nextEnabled) {
+        activate(
+          override.engine || currentEngineKey || activeSettings.engine || DEFAULTS.engine,
+          override.theme || currentThemeKey || activeSettings.theme || DEFAULTS.theme
+        );
+      }
+      showShortcutToast(`DarkModeJutsu: ${nextEnabled ? 'Enabled' : 'Disabled'} on ${hostname}`);
+      return;
+    }
+
+    if (matchesShortcut(event, shortcuts.toggleReaderMode)) {
+      event.preventDefault();
+      event.stopPropagation();
+      const theme = getTheme(currentThemeKey, activeSettings.customThemes);
+      const active = readerMode.toggle(theme);
+      showShortcutToast(`Reader Mode: ${active ? 'On' : 'Off'}`);
+      return;
+    }
+
+    if (matchesShortcut(event, shortcuts.cycleTheme)) {
+      event.preventDefault();
+      event.stopPropagation();
+      const available = activeSettings.customThemes?.custom
+        ? [...THEME_CYCLE_ORDER, THEMES.CUSTOM]
+        : THEME_CYCLE_ORDER;
+      const idx = available.indexOf(currentThemeKey);
+      const nextTheme = available[(idx + 1) % available.length];
+      try {
+        await chrome.runtime.sendMessage({ type: MESSAGES.SET_THEME, data: { theme: nextTheme } });
+      } catch {
+        switchTheme(nextTheme);
+      }
+      showShortcutToast(`Theme: ${nextTheme}`);
+      return;
+    }
+
+    if (matchesShortcut(event, shortcuts.cycleEngine)) {
+      event.preventDefault();
+      event.stopPropagation();
+      const idx = ENGINE_CYCLE_ORDER.indexOf(currentEngineKey);
+      const nextEngine = ENGINE_CYCLE_ORDER[(idx + 1) % ENGINE_CYCLE_ORDER.length];
+      try {
+        await chrome.runtime.sendMessage({ type: MESSAGES.SET_ENGINE, data: { engine: nextEngine } });
+      } catch {
+        switchEngine(nextEngine);
+      }
+      showShortcutToast(`Engine: ${nextEngine}`);
+    }
+  } catch {
+    // never crash host page on keydown
+  }
+}
+
+window.addEventListener('keydown', handleCustomShortcutKeydown, false);
 
 // ── Bootstrap ─────────────────────────────────────────────────────────────────
 

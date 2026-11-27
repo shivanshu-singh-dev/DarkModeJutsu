@@ -26,6 +26,7 @@ const $brightnessValue  = /** @type {HTMLSpanElement}  */ (document.getElementBy
 const $dimImages       = /** @type {HTMLInputElement} */ (document.getElementById('dimImages'));
 const $btnReaderMode   = /** @type {HTMLButtonElement|null} */ (document.getElementById('btnReaderMode'));
 const $btnOpenOptions  = /** @type {HTMLButtonElement|null} */ (document.getElementById('btnOpenOptions'));
+const $btnShortcutHint = /** @type {HTMLButtonElement|null} */ (document.getElementById('btnShortcutHint'));
 
 /* ================================================================== */
 /*  State                                                              */
@@ -127,6 +128,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   // 2. Load state from background
   const settings = await sendMessage(MESSAGES.GET_STATE);
   updateUI(settings);
+
+  // 3. Load active toggle-dark-mode command shortcut
+  if ($btnShortcutHint && chrome.commands?.getAll) {
+    try {
+      const commands = await chrome.commands.getAll();
+      const toggleCmd = commands.find((c) => c.name === 'toggle-dark-mode');
+      $btnShortcutHint.textContent = toggleCmd?.shortcut ? `${toggleCmd.shortcut} (Configure)` : 'Configure Shortcuts';
+    } catch {
+      // keep default
+    }
+  }
 });
 
 /* ================================================================== */
@@ -227,5 +239,12 @@ if ($btnReaderMode) {
 if ($btnOpenOptions) {
   $btnOpenOptions.addEventListener('click', () => {
     chrome.runtime.openOptionsPage();
+  });
+}
+
+if ($btnShortcutHint) {
+  $btnShortcutHint.addEventListener('click', () => {
+    const url = chrome.runtime.getURL('options/options.html#shortcuts');
+    chrome.tabs.create({ url });
   });
 }

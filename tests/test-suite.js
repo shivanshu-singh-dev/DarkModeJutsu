@@ -29,6 +29,16 @@ import {
 import { ErrorBoundary } from '../src/content/utils/error-boundary.js';
 import { PerformanceBudget } from '../src/content/utils/performance.js';
 import { ENGINES, THEMES, ELEMENT_TYPES, DEFAULTS } from '../src/shared/constants.js';
+import {
+  SHORTCUT_ACTIONS,
+  CHROME_SHORTCUTS_URL,
+  parseKeyboardEvent,
+  normalizeShortcutString,
+  formatShortcutParts,
+  isEditableTarget,
+  matchesShortcut,
+  findDuplicateShortcut
+} from '../src/shared/shortcuts.js';
 
 let passed = 0;
 let failed = 0;
@@ -418,6 +428,76 @@ testSection('PDF Viewer Darkening & Canvas Recoloring Shader', () => {
   restorePDFElement(mockElement);
   assert(!('data-dmj-pdf' in mockElement.attributes), 'restorePDFElement cleans up attribute');
   assert(!('filter' in mockElement.style), 'restorePDFElement removes filter property');
+});
+
+// ── 8. Custom Keyboard Shortcuts & Key Recorder ───────────────────────────────
+testSection('Custom Keyboard Shortcuts & Key Recorder', () => {
+  assert(CHROME_SHORTCUTS_URL === 'chrome://extensions/shortcuts', 'Chrome shortcuts URL matches expected deep link');
+  assert(SHORTCUT_ACTIONS.length >= 4, 'At least 4 customizable shortcut actions defined');
+  assert(DEFAULTS.shortcuts.toggleReaderMode === 'Alt+Shift+R', 'Default Reader Mode shortcut defined');
+
+  // Parse valid combination (including macOS Alt/Option unicode key fallback via event.code)
+  const altShiftR = parseKeyboardEvent({
+    key: '®',
+    code: 'KeyR',
+    altKey: true,
+    shiftKey: true,
+    ctrlKey: false,
+    metaKey: false
+  });
+  assert(altShiftR.isValid === true && altShiftR.combo === 'Alt+Shift+R', 'Resolves Alt+Shift+KeyR cleanly across layouts');
+
+  const ctrlK = parseKeyboardEvent({
+    key: 'k',
+    code: 'KeyK',
+    ctrlKey: true,
+    altKey: false,
+    shiftKey: false,
+    metaKey: false
+  });
+  assert(ctrlK.isValid === true && ctrlK.combo === 'Ctrl+K', 'Canonicalizes Ctrl+k to Ctrl+K');
+
+  // Modifier-only press
+  const onlyShift = parseKeyboardEvent({ key: 'Shift', code: 'ShiftLeft', shiftKey: true });
+  assert(onlyShift.isModifierOnly === true && onlyShift.isValid === false, 'Flags modifier-only press as incomplete');
+
+  // Disallowed / missing primary modifier
+  const bareA = parseKeyboardEvent({ key: 'a', code: 'KeyA', shiftKey: true });
+  assert(bareA.isValid === false && !bareA.cancelled, 'Rejects shortcut without Ctrl, Alt, or Cmd');
+
+  // Escape cancels recording
+  const esc = parseKeyboardEvent({ key: 'Escape', code: 'Escape' });
+  assert(esc.cancelled === true && esc.isValid === false, 'Escape cancels key recording');
+
+  // String normalization & display parts
+  assert(normalizeShortcutString('alt + shift + t') === 'Alt+Shift+T', 'Normalizes spacing and casing');
+  assert(normalizeShortcutString('option+cmd+d') === 'Cmd+Alt+D', 'Canonicalizes modifier order and Option/Cmd aliases');
+  const parts = formatShortcutParts('Ctrl+Alt+Shift+S');
+  assert(parts.length === 4 && parts[0] === 'Ctrl' && parts[3] === 'S', 'Splits shortcut into 4 keycap parts');
+
+  // Editable target protection
+  assert(isEditableTarget({ tagName: 'INPUT' }) === true, 'Detects INPUT as editable');
+  assert(isEditableTarget({ tagName: 'TEXTAREA' }) === true, 'Detects TEXTAREA as editable');
+  assert(isEditableTarget({ tagName: 'DIV', isContentEditable: true }) === true, 'Detects contentEditable as editable');
+  assert(isEditableTarget({ tagName: 'DIV', isContentEditable: false }) === false, 'Allows normal DIV targets');
+
+  // Event matching
+  const nonEditableEvent = {
+    key: 'r',
+    code: 'KeyR',
+    altKey: true,
+    shiftKey: true,
+    target: { tagName: 'BODY', isContentEditable: false }
+  };
+  assert(matchesShortcut(nonEditableEvent, 'Alt+Shift+R') === true, 'Matches matching shortcut outside inputs');
+
+  const inputEvent = { ...nonEditableEvent, target: { tagName: 'INPUT' } };
+  assert(matchesShortcut(inputEvent, 'Alt+Shift+R') === false, 'Ignores shortcut inside INPUT fields');
+
+  // Duplicate detection
+  const map = { toggleSite: 'Alt+Shift+S', toggleReaderMode: 'Alt+Shift+R' };
+  assert(findDuplicateShortcut(map, 'cycleTheme', 'alt+shift+r') === 'toggleReaderMode', 'Detects conflict with another action');
+  assert(findDuplicateShortcut(map, 'toggleReaderMode', 'Alt+Shift+R') === null, 'Allows re-saving same shortcut on same action');
 });
 
 // ── Summary ────────────────────────────────────────────────────────────────────

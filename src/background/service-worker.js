@@ -362,24 +362,29 @@ chrome.contextMenus?.onClicked.addListener(async (info, tab) => {
 });
 
 /* ------------------------------------------------------------------ */
-/*  Keyboard shortcut: toggle-dark-mode                                */
+/*  Keyboard shortcuts (chrome.commands)                               */
 /* ------------------------------------------------------------------ */
 
 chrome.commands.onCommand.addListener(async (command) => {
-  if (command !== 'toggle-dark-mode') return;
-
   try {
-    const settings = await getSettings();
-    settings.enabled = !settings.enabled;
-    await saveSettings(settings);
-    await updateBadge(settings.enabled);
+    if (command === 'toggle-dark-mode') {
+      const settings = await getSettings();
+      settings.enabled = !settings.enabled;
+      await saveSettings(settings);
+      await updateBadge(settings.enabled);
 
-    const tab = await getActiveTab();
-    if (tab?.id) {
-      await sendStateToTab(tab.id, settings);
+      const tab = await getActiveTab();
+      if (tab?.id) {
+        await sendStateToTab(tab.id, settings);
+      }
+    } else if (command === 'toggle-reader-mode') {
+      const tab = await getActiveTab();
+      if (tab?.id) {
+        await chrome.tabs.sendMessage(tab.id, { type: MESSAGES.TOGGLE_READER_MODE }).catch(() => {});
+      }
     }
   } catch (err) {
-    console.error('[DarkModeJutsu] toggle command failed:', err);
+    console.error('[DarkModeJutsu] command handler failed:', err);
   }
 });
 

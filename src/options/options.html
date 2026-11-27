@@ -20,6 +20,7 @@
         <button class="nav-item" data-tab="site-rules">🌐 Site Overrides</button>
         <button class="nav-item" data-tab="custom-css">💻 Custom CSS Editor</button>
         <button class="nav-item" data-tab="schedule">⏰ Night Schedule</button>
+        <button class="nav-item" data-tab="shortcuts">⌨️ Keyboard Shortcuts</button>
         <button class="nav-item" data-tab="backup">💾 Backup & Sync</button>
       </nav>
     </aside>
@@ -249,7 +250,48 @@
         </div>
       </section>
 
-      <!-- 6. Backup & Export -->
+      <!-- 6. Keyboard Shortcuts -->
+      <section id="tab-shortcuts" class="tab-pane">
+        <h1>Keyboard Shortcuts</h1>
+        <p class="subtitle">Manage global Chrome extension commands and customize in-page shortcut keys.</p>
+
+        <div class="card form-card">
+          <div class="shortcut-card-header">
+            <div>
+              <h3>Browser Global Shortcuts</h3>
+              <p class="form-desc">Managed natively by Chrome (works anywhere in the browser). Rebind directly in Chrome's extension shortcuts page.</p>
+            </div>
+            <div class="shortcut-header-actions">
+              <button id="btnRefreshCommands" class="btn btn-secondary btn-sm">Refresh</button>
+              <button id="btnOpenChromeShortcuts" class="btn btn-primary btn-sm">Configure Shortcuts in Chrome</button>
+            </div>
+          </div>
+
+          <div id="chromeCommandsList" class="shortcuts-list">
+            <!-- Dynamically populated via chrome.commands.getAll() -->
+          </div>
+          <div id="chromeShortcutsNotice" class="shortcut-hint" style="display: none;"></div>
+        </div>
+
+        <div class="card form-card" style="margin-top: 20px;">
+          <div class="shortcut-card-header">
+            <div>
+              <h3>In-Page Custom Shortcuts</h3>
+              <p class="form-desc">Click <strong>Record</strong> and press a key combination with <code>Ctrl</code>, <code>Alt</code>, or <code>Cmd</code> (press <code>Esc</code> to cancel).</p>
+            </div>
+            <div class="shortcut-header-actions">
+              <button id="btnResetShortcuts" class="btn btn-secondary btn-sm">Reset Defaults</button>
+            </div>
+          </div>
+
+          <div id="inPageShortcutsList" class="shortcuts-list">
+            <!-- Dynamically populated from SHORTCUT_ACTIONS -->
+          </div>
+          <div id="shortcutRecorderStatus" class="shortcut-hint" style="display: none;"></div>
+        </div>
+      </section>
+
+      <!-- 7. Backup & Export -->
       <section id="tab-backup" class="tab-pane">
         <h1>Backup & Sync</h1>
         <p class="subtitle">Export or import your themes, site rules, and custom CSS configurations.</p>

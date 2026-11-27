@@ -12,7 +12,13 @@ import { DEFAULTS } from './constants.js';
 export async function getSettings() {
   try {
     const stored = await chrome.storage.local.get('settings');
-    return { ...DEFAULTS, ...(stored.settings ?? {}) };
+    const raw = stored.settings ?? {};
+    return {
+      ...DEFAULTS,
+      ...raw,
+      schedule: { ...DEFAULTS.schedule, ...(raw.schedule ?? {}) },
+      shortcuts: { ...DEFAULTS.shortcuts, ...(raw.shortcuts ?? {}) },
+    };
   } catch (err) {
     console.error('[DarkModeJutsu] getSettings failed:', err);
     return { ...DEFAULTS };
@@ -157,7 +163,13 @@ export function onSettingsChanged(callback) {
   const listener = (changes, areaName) => {
     if (areaName !== 'local' || !changes.settings) return;
     try {
-      const newSettings = { ...DEFAULTS, ...(changes.settings.newValue ?? {}) };
+      const raw = changes.settings.newValue ?? {};
+      const newSettings = {
+        ...DEFAULTS,
+        ...raw,
+        schedule: { ...DEFAULTS.schedule, ...(raw.schedule ?? {}) },
+        shortcuts: { ...DEFAULTS.shortcuts, ...(raw.shortcuts ?? {}) },
+      };
       callback(newSettings);
     } catch (err) {
       console.error('[DarkModeJutsu] onSettingsChanged callback error:', err);
