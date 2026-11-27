@@ -299,6 +299,26 @@ export function isLight(cssColor) {
 }
 
 /**
+ * Returns `true` if the given CSS color is completely transparent (alpha === 0).
+ * Fast-paths common browser computed values without regex parsing.
+ *
+ * @param {string|null|undefined} cssColor
+ * @returns {boolean}
+ */
+export function isTransparent(cssColor) {
+  try {
+    if (!cssColor || typeof cssColor !== 'string') return true;
+    const s = cssColor.trim().toLowerCase();
+    if (!s || s === 'transparent' || s === 'rgba(0, 0, 0, 0)' || s === 'rgba(0,0,0,0)') {
+      return true;
+    }
+    return parseColor(s).a === 0;
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Darkens a CSS color by reducing its lightness.
  *
  * @param {string|null|undefined} cssColor - Source CSS color string.

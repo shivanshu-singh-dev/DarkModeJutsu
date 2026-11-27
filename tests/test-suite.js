@@ -4,8 +4,12 @@
  * error boundary isolation, and performance budgeting.
  */
 
-import { parseColor, rgbToHsl, hslToRgb, getLuminance, isDark, isLight, darkenColor, lightenColor } from '../src/content/utils/color.js';
+import { parseColor, rgbToHsl, hslToRgb, getLuminance, isDark, isLight, isTransparent, darkenColor, lightenColor } from '../src/content/utils/color.js';
 import { classifyElement, shouldSkipElement } from '../src/content/utils/classifier.js';
+import { StyleCache, DEFAULT_STYLE_CACHE_SIZE, getElementClassSignature } from '../src/content/utils/style-cache.js';
+import { getComputedColors, clearStyleCache } from '../src/content/utils/dom.js';
+import { ViewportBatchProcessor } from '../src/content/utils/viewport-batcher.js';
+import { processElementBatch } from '../src/content/utils/batch-styler.js';
 import { THEME_PRESETS } from '../src/content/themes/presets.js';
 import { getTheme, getThemeCSS, getScrollbarCSS } from '../src/content/themes/index.js';
 import { getSiteFixCSS } from '../src/content/handlers/site-fixes.js';
@@ -498,6 +502,181 @@ testSection('Custom Keyboard Shortcuts & Key Recorder', () => {
   const map = { toggleSite: 'Alt+Shift+S', toggleReaderMode: 'Alt+Shift+R' };
   assert(findDuplicateShortcut(map, 'cycleTheme', 'alt+shift+r') === 'toggleReaderMode', 'Detects conflict with another action');
   assert(findDuplicateShortcut(map, 'toggleReaderMode', 'Alt+Shift+R') === null, 'Allows re-saving same shortcut on same action');
+});
+
+// ── 9. Memory & Layout Thrash Micro-Optimizations ─────────────────────────────
+testSection('Memory & Layout Thrash Micro-Optimizations (LRU Cache & Viewport Batcher)', () => {
+  // 1. Transparency helper
+  assert(isTransparent('transparent') === true, 'Detects transparent keyword');
+  assert(isTransparent('rgba(0, 0, 0, 0)') === true, 'Detects zero-alpha rgba');
+  assert(isTransparent('#ffffff') === false, 'Detects opaque hex as non-transparent');
+  assert(isTransparent('rgba(15, 23, 42, 0.7)') === false, 'Detects translucent rgba as non-transparent');
+
+  // 2. Class signature extraction (HTML string + SVGAnimatedString)
+  assert(getElementClassSignature({ className: '  grid-cell   row-a ' }) === 'grid-cell.row-a', 'Normalizes HTML class string');
+  assert(getElementClassSignature({ className: { baseVal: 'icon svg-small' } }) === 'icon.svg-small', 'Handles SVGAnimatedString baseVal');
+
+  // 3. Key generation & safety bypasses
+  const cache = new StyleCache(3);
+  const gridParent = { tagName: 'DIV', className: 'excel-row' };
+  const cellA = { tagName: 'div', className: 'grid-cell even', parentElement: gridParent };
+  const cellB = { tagName: 'div', className: 'grid-cell even', parentElement: gridParent };
+  const cellInline = { tagName: 'div', className: 'grid-cell', getAttribute: (a) => (a === 'style' ? 'color: red' : '') };
+  const cellWithId = { tagName: 'div', className: 'grid-cell', id: 'specialCell' };
+
+  assert(cache.buildKey(cellA) === 'DIV.excel-row>DIV.grid-cell.even', 'Builds structural parent>child class key');
+  assert(cache.buildKey(cellA) === cache.buildKey(cellB), 'Identical grid cells produce identical cache keys');
+  assert(cache.buildKey(cellInline) === null, 'Bypasses cache for elements with inline style attribute');
+  assert(cache.buildKey(cellWithId) === null, 'Bypasses cache for elements with explicit ID');
+
+  // 4. True LRU eviction behavior
+  cache.set('k1', { bg: '#111', text: '#fff', border: '#222' });
+  cache.set('k2', { bg: '#111', text: '#fff', border: '#222' });
+  cache.set('k3', { bg: '#111', text: '#fff', border: '#222' });
+  cache.get('k1'); // Touch k1 so k2 becomes least-recently-used
+  cache.set('k4', { bg: '#111', text: '#fff', border: '#222' });
+
+  assert(cache.size === 3, 'Respects maxSize capacity of 3');
+  assert(cache.has('k1') === true, 'Promoted key k1 survived eviction');
+  assert(cache.has('k2') === false, 'Least-recently-used key k2 was evicted');
+  assert(cache.has('k4') === true, 'Newly inserted key k4 retained');
+
+  // 5. Default 500-entry cap check
+  assert(DEFAULT_STYLE_CACHE_SIZE === 500, 'Default style cache cap is 500 entries');
+  const fullCache = new StyleCache();
+  for (let i = 0; i < 600; i++) {
+    fullCache.set(`DIV.cell-${i}`, { bg: '#fff', text: '#000', border: '#eee' });
+  }
+  const fullStats = fullCache.getStats();
+  assert(fullStats.size === 500 && fullStats.evictions === 100, '500-entry cache caps size cleanly with 100 evictions');
+
+  // 6. 10,000-cell computed style lookup simulation with mocked window.getComputedStyle
+  const prevWindow = globalThis.window;
+  let styleLookups = 0;
+  globalThis.window = {
+    getComputedStyle: (el) => {
+      styleLookups++;
+      return {
+        backgroundColor: el.className.includes('odd') ? 'rgb(248, 250, 252)' : 'rgb(255, 255, 255)',
+        color: 'rgb(15, 23, 42)',
+        borderColor: 'rgb(226, 232, 240)'
+      };
+    }
+  };
+
+  try {
+    const gridCache = new StyleCache(500);
+    for (let i = 0; i < 10000; i++) {
+      const mockCell = {
+        tagName: 'DIV',
+        className: `grid-cell type-${i % 5}`,
+        parentElement: gridParent
+      };
+      getComputedColors(mockCell, gridCache);
+    }
+    const gridStats = gridCache.getStats();
+    assert(styleLookups === 5, `10,000 grid cells triggered only ${styleLookups} getComputedStyle() calls`);
+    assert(gridStats.hitRate >= 0.999, `Cache hit rate achieved ${(gridStats.hitRate * 100).toFixed(2)}%`);
+
+    // 7. Read -> Write batching + light bg + dark text remapping
+    clearStyleCache();
+    const events = [];
+    const makeMockDomElement = (idTag, cls, bgColor, textColor) => {
+      const attrs = new Set();
+      return {
+        nodeType: 1,
+        tagName: idTag,
+        className: cls,
+        attributes: {},
+        style: {
+          set backgroundColor(v) { events.push(`write:${cls}`); attrs.bg = v; },
+          get backgroundColor() { return attrs.bg; },
+          set color(v) { attrs.text = v; },
+          get color() { return attrs.text; },
+          set borderColor(v) { attrs.border = v; },
+          get borderColor() { return attrs.border; },
+          _rawBg: bgColor,
+          _rawText: textColor
+        },
+        hasAttribute: (name) => attrs.has(name),
+        setAttribute: (name) => attrs.add(name),
+        getAttribute: () => ''
+      };
+    };
+
+    // Temporarily intercept window.getComputedStyle to record read sequence order
+    globalThis.window = {
+      getComputedStyle: (el) => {
+        events.push(`read:${el.className}`);
+        return {
+          backgroundColor: el.style._rawBg,
+          color: el.style._rawText,
+          borderColor: 'rgb(226, 232, 240)'
+        };
+      }
+    };
+
+    const batchItems = [
+      makeMockDomElement('DIV', 'batch-card-a', 'rgb(255, 255, 255)', 'rgb(15, 23, 42)'),
+      makeMockDomElement('DIV', 'batch-card-b', 'rgb(248, 250, 252)', 'rgb(15, 23, 42)'),
+      makeMockDomElement('BUTTON', 'btn-dark', 'rgb(79, 70, 229)', 'rgb(255, 255, 255)')
+    ];
+    const midnight = THEME_PRESETS[THEMES.MIDNIGHT];
+    processElementBatch(batchItems, midnight, {
+      handledAttr: 'data-dmj-handled',
+      errorBoundary: new ErrorBoundary('TestBatch'),
+      important: false
+    });
+
+    const firstWriteIdx = events.findIndex((e) => e.startsWith('write:'));
+    const lastReadIdx = events.reduce((acc, e, idx) => (e.startsWith('read:') ? idx : acc), -1);
+    assert(lastReadIdx < firstWriteIdx, 'Strictly executes all reads before any inline style writes (zero layout thrash)');
+    assert(batchItems[0].style.backgroundColor === midnight.bg, 'Remaps light card background to theme background');
+    assert(batchItems[0].style.color === midnight.text, 'Remaps dark text on light card to legible theme text');
+    assert(batchItems[2].hasAttribute('data-dmj-handled') === false, 'Does not overwrite handled flag on specialized BUTTON element');
+
+    // 8. ViewportBatchProcessor IntersectionObserver prioritization & cleanup
+    const prevIO = globalThis.IntersectionObserver;
+    const prevRAF = globalThis.requestAnimationFrame;
+    const prevCAF = globalThis.cancelAnimationFrame;
+
+    let ioCallback = null;
+    const observed = new Set();
+    let disconnected = false;
+
+    globalThis.IntersectionObserver = class MockIO {
+      constructor(cb) { ioCallback = cb; }
+      observe(el) { observed.add(el); }
+      unobserve(el) { observed.delete(el); }
+      disconnect() { observed.clear(); disconnected = true; }
+    };
+    globalThis.requestAnimationFrame = (cb) => { cb(); return 1; };
+    globalThis.cancelAnimationFrame = () => {};
+
+    try {
+      const processed = [];
+      const batcher = new ViewportBatchProcessor((batch) => processed.push(...batch), { frameBudgetMs: 16 });
+      const el1 = { nodeType: 1, tagName: 'DIV' };
+      const el2 = { nodeType: 1, tagName: 'DIV' };
+      batcher.observe([el1, el2]);
+
+      assert(observed.size === 2, 'IntersectionObserver registered deferred elements');
+      ioCallback([{ target: el1, isIntersecting: true }, { target: el2, isIntersecting: false }]);
+
+      assert(processed.length === 1 && processed[0] === el1, 'Viewport batcher prioritized intersecting element immediately');
+      assert(!observed.has(el1) && observed.has(el2), 'Viewport batcher unobserves processed elements');
+
+      batcher.destroy();
+      assert(disconnected === true && batcher.pendingCount === 0, 'destroy() disconnects observer and releases pending refs');
+    } finally {
+      globalThis.IntersectionObserver = prevIO;
+      globalThis.requestAnimationFrame = prevRAF;
+      globalThis.cancelAnimationFrame = prevCAF;
+    }
+  } finally {
+    clearStyleCache();
+    globalThis.window = prevWindow;
+  }
 });
 
 // ── Summary ────────────────────────────────────────────────────────────────────

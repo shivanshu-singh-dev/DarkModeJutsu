@@ -1,15 +1,14 @@
 /**
  * @fileoverview Smart Inversion Engine for DarkModeJutsu.
- * Analyzes each element's computed styles and intelligently remaps colors
- * to produce a high-quality dark mode transformation.
+ * Analyzes each element's computed styles (with LRU caching & read-then-write batching)
+ * and intelligently remaps colors to produce a high-quality dark mode transformation.
  */
 
-import { ELEMENT_TYPES, PERFORMANCE } from '../../shared/constants.js';
-import { isLight } from '../utils/color.js';
-import { getVisibleElements, getComputedColors, walkDOM } from '../utils/dom.js';
-import { classifyElement, shouldSkipElement } from '../utils/classifier.js';
-import { PerformanceBudget, scheduleIdle } from '../utils/performance.js';
+import { PERFORMANCE } from '../../shared/constants.js';
+import { clearStyleCache, walkDOM } from '../utils/dom.js';
 import { ErrorBoundary } from '../utils/error-boundary.js';
+import { processElementBatch } from '../utils/batch-styler.js';
+import { startViewportPipeline } from '../utils/viewport-batcher.js';
 import { injectThemeStyle, removeThemeStyle } from '../themes/index.js';
 import { injectPrintSafety, removePrintSafety } from '../handlers/print.js';
 import * as mediaHandler from '../handlers/media.js';
@@ -17,7 +16,7 @@ import * as formsHandler from '../handlers/forms.js';
 import * as iframesHandler from '../handlers/iframes.js';
 import * as canvasHandler from '../handlers/canvas-webgl.js';
 import * as pdfViewer from '../handlers/pdf-viewer.js';
-import { injectShadowTheme, removeShadowTheme } from '../handlers/shadow-dom.js';
+import { removeShadowTheme } from '../handlers/shadow-dom.js';
 import {
   injectAdoptedDarkSheet,
   removeAdoptedDarkSheet,
@@ -32,137 +31,38 @@ const HANDLED_ATTR = 'data-dmj-handled';
 /** @type {DOMObserver|null} Active DOM observer instance */
 let observer = null;
 
+/** @type {ViewportBatchProcessor|null} Active viewport batcher */
+let viewportBatcher = null;
+
 /** @type {boolean} Whether the engine is currently applied */
 let applied = false;
 
 /** @type {Object|null} The currently active theme */
 let activeTheme = null;
 
-/**
- * Processes a single DOM element — classifies it, delegates to the appropriate
- * handler, or remaps its colors inline.
- * @param {Element} element - The DOM element to process.
- * @param {Object} theme - The active theme object.
- * @param {ErrorBoundary} errorBoundary - Error boundary for safe execution.
- */
-function processElement(element, theme, errorBoundary) {
-  errorBoundary.run(() => {
-    if (element.hasAttribute(HANDLED_ATTR)) return;
-
-    const classification = classifyElement(element);
-
-    if (shouldSkipElement(element)) return;
-
-    switch (classification) {
-      case ELEMENT_TYPES.MEDIA:
-        if (mediaHandler.shouldHandle(element)) {
-          mediaHandler.handle(element, theme);
-        }
-        break;
-
-      case ELEMENT_TYPES.FORM:
-        if (formsHandler.shouldHandle(element)) {
-          formsHandler.handle(element, theme);
-        }
-        break;
-
-      case ELEMENT_TYPES.IFRAME_SAME:
-      case ELEMENT_TYPES.IFRAME_CROSS:
-        if (iframesHandler.shouldHandle(element)) {
-          iframesHandler.handle(element, theme);
-        }
-        break;
-
-      case ELEMENT_TYPES.CANVAS:
-        if (canvasHandler.shouldHandle(element)) {
-          canvasHandler.handle(element, theme);
-        }
-        break;
-
-      case ELEMENT_TYPES.SHADOW_OPEN:
-        if (element.shadowRoot) {
-          injectShadowTheme(element.shadowRoot, theme);
-          walkDOM(element.shadowRoot, (child) => processElement(child, theme, errorBoundary));
-        }
-        break;
-
-      case ELEMENT_TYPES.PDF:
-        pdfViewer.handle(element, theme);
-        break;
-
-      case ELEMENT_TYPES.STANDARD:
-      case ELEMENT_TYPES.SVG:
-        remapElementColors(element, theme);
-        break;
-
-      default:
-        remapElementColors(element, theme);
-        break;
-    }
-  });
-}
-
-/**
- * Remaps an element's background, text, and border colors to match the theme.
- * @param {Element} element - The DOM element to remap.
- * @param {Object} theme - The active theme object.
- */
-function remapElementColors(element, theme) {
-  try {
-    const colors = getComputedColors(element);
-    if (!colors) return;
-
-    const { backgroundColor, color, borderColor } = colors;
-
-    // Alternate between bg and surface for visual depth
-    const depth = getElementDepth(element);
-    const bgTarget = depth % 2 === 0 ? theme.bg : theme.surface;
-
-    if (backgroundColor && isLight(backgroundColor)) {
-      element.style.backgroundColor = bgTarget;
-    }
-
-    if (color && isLight(color)) {
-      element.style.color = theme.text;
-    }
-
-    if (borderColor && isLight(borderColor)) {
-      element.style.borderColor = theme.border;
-    }
-
-    element.setAttribute(HANDLED_ATTR, 'true');
-  } catch (err) {
-    // Silently skip elements that can't be processed
-  }
-}
-
-/**
- * Calculates a rough nesting depth for an element (used for bg/surface alternation).
- * @param {Element} element - The DOM element.
- * @returns {number} The nesting depth.
- */
-function getElementDepth(element) {
-  let depth = 0;
-  let current = element.parentElement;
-  while (current && depth < 10) {
-    if (current.hasAttribute(HANDLED_ATTR)) {
-      depth++;
-    }
-    current = current.parentElement;
-  }
-  return depth;
+function batchOptions(errorBoundary) {
+  return {
+    handledAttr: HANDLED_ATTR,
+    errorBoundary,
+    important: false,
+    useDepth: true,
+    useSvgHandler: false
+  };
 }
 
 /**
  * Applies the Smart Inversion engine to the page.
- * Processes visible elements first for perceived performance, then schedules
- * the rest via idle callbacks. Starts a DOMObserver for dynamic content.
+ * Processes visible elements in a read-then-write batch first for perceived performance,
+ * delegates off-screen elements to IntersectionObserver + idle slices, and monitors
+ * dynamic updates via DOMObserver.
  * @param {Object} theme - The theme object to apply.
  */
 export function apply(theme) {
   try {
     activeTheme = theme;
     applied = true;
+
+    clearStyleCache();
 
     // Inject theme CSS custom properties
     injectThemeStyle(theme);
@@ -178,42 +78,20 @@ export function apply(theme) {
     enableAdoptedStyleSheetsProxy(theme);
 
     const errorBoundary = new ErrorBoundary('SmartInversion');
-    const budget = new PerformanceBudget(PERFORMANCE.INIT_BUDGET_MS);
+    const batchBoundary = new ErrorBoundary('SmartInversion-Viewport');
 
-    // Phase 1: Process visible elements first (priority)
-    const visibleElements = getVisibleElements();
-    const deferred = [];
+    // Phase 1 & 2: Single-pass viewport partitioning + read-write batch + virtual viewport
+    viewportBatcher = startViewportPipeline({
+      initBudgetMs: PERFORMANCE.INIT_BUDGET_MS,
+      onImmediate: (immediate) => processElementBatch(immediate, theme, batchOptions(errorBoundary)),
+      onDeferred: (batch) => processElementBatch(batch, theme, batchOptions(batchBoundary))
+    });
 
-    for (const element of visibleElements) {
-      if (!budget.hasRemaining()) {
-        deferred.push(element);
-        continue;
-      }
-      processElement(element, theme, errorBoundary);
-    }
-
-    // Phase 2: Schedule deferred elements for idle processing
-    if (deferred.length > 0) {
-      scheduleIdle(() => {
-        const idleBoundary = new ErrorBoundary('SmartInversion-Idle');
-        for (const element of deferred) {
-          processElement(element, theme, idleBoundary);
-        }
-      });
-    }
-
-    // Phase 3: Start DOMObserver for dynamic content
+    // Phase 3: Frame-budgeted DOMObserver for dynamic additions
+    const mutationBoundary = new ErrorBoundary('SmartInversion-Observer');
     observer = new DOMObserver((elements) => {
-      const mutationBoundary = new ErrorBoundary('SmartInversion-Observer');
-      const list = Array.isArray(elements) ? elements : [];
-      for (const node of list) {
-        if (node && node.nodeType === Node.ELEMENT_NODE) {
-          processElement(node, theme, mutationBoundary);
-          const children = node.querySelectorAll ? node.querySelectorAll('*') : [];
-          for (const child of children) {
-            processElement(child, theme, mutationBoundary);
-          }
-        }
+      if (Array.isArray(elements) && elements.length > 0) {
+        processElementBatch(elements, theme, batchOptions(mutationBoundary));
       }
     });
     observer.start();
@@ -224,15 +102,22 @@ export function apply(theme) {
 
 /**
  * Removes the Smart Inversion engine from the page.
- * Stops the observer, cleans up inline styles, and restores all handlers.
+ * Stops the observer and viewport batcher, clears style cache, cleans up inline styles,
+ * and restores all handlers.
  */
 export function remove() {
   try {
-    // Stop the observer
     if (observer) {
       observer.stop();
       observer = null;
     }
+
+    if (viewportBatcher) {
+      viewportBatcher.destroy();
+      viewportBatcher = null;
+    }
+
+    clearStyleCache();
 
     // Remove theme styles
     removeThemeStyle();
@@ -241,7 +126,7 @@ export function remove() {
 
     // Walk DOM and remove all inline dark styles from handled elements
     walkDOM(document.documentElement, (element) => {
-      if (element.hasAttribute(HANDLED_ATTR)) {
+      if (element.getAttribute && element.getAttribute(HANDLED_ATTR) === 'true') {
         element.style.backgroundColor = '';
         element.style.color = '';
         element.style.borderColor = '';

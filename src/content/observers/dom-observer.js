@@ -1,19 +1,22 @@
 /**
  * @module observers/dom-observer
  * @description MutationObserver wrapper for DarkModeJutsu.
- * Observes DOM changes and batches newly added elements for processing
- * within a performance budget.
+ * Observes DOM changes, ignores extension-owned elements and non-visual tags,
+ * deduplicates added subtrees, and delivers batches within a 16ms frame budget.
  */
 
 import { PerformanceBudget } from '../utils/performance.js';
+import { NON_VISUAL_TAGS } from '../utils/dom.js';
 
 /** Performance budget per animation frame batch (ms). */
 const OBSERVER_BUDGET_MS = 16;
 
+/** Maximum elements delivered per callback chunk before re-checking frame budget. */
+const CHUNK_SIZE = 200;
+
 /**
- * Wraps a `MutationObserver` that watches for new element nodes, batches them
- * via `requestAnimationFrame`, and forwards them to a callback while
- * respecting a per-frame performance budget.
+ * Wraps a `MutationObserver` that watches for new element nodes, deduplicates
+ * and batches them via `requestAnimationFrame`, and enforces a 16ms frame budget.
  */
 export class DOMObserver {
   /** @type {((elements: Element[]) => void)} */
@@ -24,8 +27,8 @@ export class DOMObserver {
   #observer = null;
   /** @type {boolean} */
   #running = false;
-  /** @type {Element[]} */
-  #pendingElements = [];
+  /** @type {Set<Element>} */
+  #pendingSet = new Set();
   /** @type {number|null} */
   #rafId = null;
 
@@ -68,11 +71,11 @@ export class DOMObserver {
         this.#observer.disconnect();
         this.#observer = null;
       }
-      if (this.#rafId !== null) {
+      if (this.#rafId !== null && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(this.#rafId);
         this.#rafId = null;
       }
-      this.#pendingElements = [];
+      this.#pendingSet.clear();
       this.#running = false;
     } catch {
       this.#running = false;
@@ -92,66 +95,93 @@ export class DOMObserver {
   // -------------------------------------------------------------------------
 
   /**
-   * Filters mutation records to only Element addedNodes and queues them
+   * Checks if a node should be queued for dark-mode processing.
+   * @param {Element} el
+   * @returns {boolean}
+   */
+  #isEligibleElement(el) {
+    if (!el || el.nodeType !== 1 || !el.tagName) return false;
+    if (NON_VISUAL_TAGS.has(el.tagName.toUpperCase())) return false;
+    if (typeof el.id === 'string' && el.id.startsWith('dmj-')) return false;
+    return true;
+  }
+
+  /**
+   * Filters mutation records to visual Element addedNodes and queues them
    * for the next animation frame.
    * @param {MutationRecord[]} mutations
    */
   #handleMutations(mutations) {
     try {
-      for (const mutation of mutations) {
-        for (const node of mutation.addedNodes) {
-          if (node.nodeType === Node.ELEMENT_NODE) {
-            this.#pendingElements.push(/** @type {Element} */ (node));
+      for (let m = 0; m < mutations.length; m++) {
+        const addedNodes = mutations[m].addedNodes;
+        for (let a = 0; a < addedNodes.length; a++) {
+          const node = /** @type {Element} */ (addedNodes[a]);
+          if (!this.#isEligibleElement(node)) continue;
 
-            // Also collect children of the added subtree
-            if (node.querySelectorAll) {
-              const descendants = node.querySelectorAll('*');
-              for (let i = 0; i < descendants.length; i++) {
-                this.#pendingElements.push(descendants[i]);
+          this.#pendingSet.add(node);
+
+          // Collect visual descendants once; avoid duplicates across nested mutations
+          if (node.querySelectorAll) {
+            const descendants = node.querySelectorAll('*');
+            for (let i = 0; i < descendants.length; i++) {
+              const desc = descendants[i];
+              if (!this.#pendingSet.has(desc) && this.#isEligibleElement(desc)) {
+                this.#pendingSet.add(desc);
               }
             }
           }
         }
       }
 
-      // Schedule a single RAF to process the batch
-      if (this.#pendingElements.length > 0 && this.#rafId === null) {
-        this.#rafId = requestAnimationFrame(() => this.#flushPending());
+      if (this.#pendingSet.size > 0 && this.#rafId === null) {
+        this.#scheduleFlush();
       }
     } catch {
       // swallow
     }
   }
 
-  /** Delivers pending elements to the callback within the performance budget. */
+  #scheduleFlush() {
+    const scheduleFn = typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame
+      : (cb) => setTimeout(cb, 0);
+    this.#rafId = scheduleFn(() => this.#flushPending());
+  }
+
+  /** Delivers pending elements to the callback while respecting the 16ms frame budget. */
   #flushPending() {
     this.#rafId = null;
 
     try {
       const budget = new PerformanceBudget(OBSERVER_BUDGET_MS);
-      budget.start();
 
-      // Deduplicate by building a unique set
-      const unique = [...new Set(this.#pendingElements)];
-      this.#pendingElements = [];
+      while (this.#pendingSet.size > 0 && budget.hasRemaining()) {
+        const chunk = [];
+        for (const el of this.#pendingSet) {
+          this.#pendingSet.delete(el);
+          chunk.push(el);
+          if (chunk.length >= CHUNK_SIZE) break;
+        }
 
-      // If budget allows, deliver all at once; otherwise chunk
-      if (this.#errorBoundary) {
-        const safe = this.#errorBoundary.wrap(() => {
-          this.#callback(unique);
-        });
-        safe();
-      } else {
-        try {
-          this.#callback(unique);
-        } catch {
-          // swallow callback errors
+        if (chunk.length === 0) break;
+
+        if (this.#errorBoundary) {
+          const safe = this.#errorBoundary.wrap(() => {
+            this.#callback(chunk);
+          });
+          safe();
+        } else {
+          try {
+            this.#callback(chunk);
+          } catch {
+            // swallow callback errors
+          }
         }
       }
 
-      // If there are still pending elements (added during callback), schedule again
-      if (this.#pendingElements.length > 0 && this.#rafId === null) {
-        this.#rafId = requestAnimationFrame(() => this.#flushPending());
+      if (this.#pendingSet.size > 0 && this.#running && this.#rafId === null) {
+        this.#scheduleFlush();
       }
     } catch {
       // swallow

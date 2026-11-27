@@ -40,6 +40,7 @@ Advanced Manifest V3 Chrome extension providing multiple dark mode rendering eng
 - **Code Editors**: Respects syntax-highlighted containers (Monaco, CodeMirror, Ace).
 - **Form Controls**: Sets dark color scheme to activate native dark controls, date pickers, and scrollbars.
 - **Print Optimization**: Automatically strips all inversion filters when printing (`@media print`).
+- **Performance & Layout Thrash Prevention**: Capped 500-entry O(1) LRU style cache (`StyleCache`) by class/tag signature, read-then-write DOM style batching, `IntersectionObserver` virtual viewport prioritization, and 16ms frame-budgeted mutation batching for large 10,000+ node web applications.
 
 ---
 
@@ -74,7 +75,7 @@ Advanced Manifest V3 Chrome extension providing multiple dark mode rendering eng
 ```bash
 node tests/test-suite.js
 ```
-Runs 136 assertions validating color math, WCAG luminance calculations, element classification, engine registration, theme presets, CSS sanitization, constructable stylesheet adoption, PDF viewer canvas shader recoloring, keyboard shortcut parsing, error boundaries, and performance budgets.
+Runs 162 assertions validating color math, WCAG luminance calculations, element classification, engine registration, theme presets, CSS sanitization, constructable stylesheet adoption, PDF viewer canvas shader recoloring, keyboard shortcut parsing, LRU style caching, read-then-write batching, virtual viewport batching, error boundaries, and performance budgets.
 
 ### Manifest and Bundle Verification
 ```bash

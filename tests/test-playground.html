@@ -108,6 +108,23 @@
       margin-bottom: 16px;
     }
 
+    .grid-cell {
+      padding: 6px 8px;
+      font-size: 12px;
+      font-family: monospace;
+      color: #0f172a;
+      border-right: 1px solid #e2e8f0;
+      border-bottom: 1px solid #e2e8f0;
+    }
+
+    .grid-cell-even {
+      background-color: #ffffff;
+    }
+
+    .grid-cell-odd {
+      background-color: #f8fafc;
+    }
+
     /* Forms */
     .form-group {
       margin-bottom: 14px;
@@ -370,6 +387,13 @@
           </div>
         </div>
       </div>
+
+      <!-- 9. High-Density Data Grid Stress Test (1,500 Cells) -->
+      <div class="card" id="grid-stress-card" style="grid-column: 1 / -1;">
+        <h2>9. High-Density Data Grid Stress Test (1,500+ Nodes)</h2>
+        <p style="font-size: 0.85rem; color: var(--text-muted);">Simulates large Excel/Jira tables to test LRU style caching, read/write batching, and IntersectionObserver virtual viewport loading.</p>
+        <div id="stressGrid" style="max-height: 220px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 6px; display: grid; grid-template-columns: repeat(10, 1fr); background: #ffffff;"></div>
+      </div>
     </div>
   </div>
 
@@ -508,6 +532,19 @@
       pctx.fillStyle = '#64748b';
       pctx.font = '10px sans-serif';
       pctx.fillText('Figure 1.1: Growth by Quarter (Q1-Q4)', 24, 220);
+    }
+
+    // 6. Populate 1,500-cell stress grid using repeating class names
+    const stressGrid = document.getElementById('stressGrid');
+    if (stressGrid) {
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < 1500; i++) {
+        const cell = document.createElement('div');
+        cell.className = i % 2 === 0 ? 'grid-cell grid-cell-even' : 'grid-cell grid-cell-odd';
+        cell.textContent = `R${Math.floor(i / 10) + 1}C${(i % 10) + 1}`;
+        frag.appendChild(cell);
+      }
+      stressGrid.appendChild(frag);
     }
   </script>
 </body>
