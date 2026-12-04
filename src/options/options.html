@@ -74,6 +74,14 @@
 
           <div class="form-row">
             <div>
+              <label class="form-label">High-Contrast Accessibility Mode (WCAG AAA)</label>
+              <div class="form-desc">Boost contrast ratios to at least 7:1 with crisp focus indicators and underlined links</div>
+            </div>
+            <input type="checkbox" id="defaultHighContrast" class="checkbox-input">
+          </div>
+
+          <div class="form-row">
+            <div>
               <label class="form-label">Community Site Fixes</label>
               <div class="form-desc">Automatically synchronize curated CSS fixes for top 500 websites</div>
             </div>
@@ -86,6 +94,37 @@
               <div class="form-desc" id="fixesSyncStatus">Checking status...</div>
             </div>
             <button id="btnSyncFixesNow" class="btn btn-secondary">Sync Fixes Now</button>
+          </div>
+        </div>
+
+        <div class="card form-card" style="margin-top: 20px;">
+          <h3>Reading Mode Typography</h3>
+          <div class="form-row">
+            <div>
+              <label class="form-label">Font Family</label>
+              <div class="form-desc">Typeface used when opening distraction-free Reading Mode</div>
+            </div>
+            <select id="readerFontFamily" class="select-input">
+              <option value="sans">Modern Sans-Serif</option>
+              <option value="serif">Classic Serif</option>
+              <option value="mono">Developer Monospace</option>
+            </select>
+          </div>
+
+          <div class="form-row">
+            <div>
+              <label class="form-label">Font Size (<span id="readerFontSizeVal">18px</span>)</label>
+              <div class="form-desc">Readable text size between 14px and 24px</div>
+            </div>
+            <input type="range" id="readerFontSize" min="14" max="24" value="18" class="range-input">
+          </div>
+
+          <div class="form-row">
+            <div>
+              <label class="form-label">Column Width (<span id="readerMaxWidthVal">740px</span>)</label>
+              <div class="form-desc">Maximum reading line measure (500px – 1000px)</div>
+            </div>
+            <input type="range" id="readerMaxWidth" min="500" max="1000" step="20" value="740" class="range-input">
           </div>
         </div>
       </section>
@@ -180,7 +219,13 @@
         </div>
 
         <div class="card table-card" style="margin-top: 20px;">
-          <h3>Configured Sites</h3>
+          <div class="table-toolbar">
+            <div>
+              <h3 style="margin: 0;">Configured Sites</h3>
+              <div class="form-desc" id="siteRulesCount">0 rules configured</div>
+            </div>
+            <input type="search" id="siteRulesSearch" placeholder="Filter domains (e.g. github.com)..." class="text-input search-input">
+          </div>
           <table class="rules-table">
             <thead>
               <tr>
@@ -304,9 +349,10 @@
           <hr style="border-color: #333; margin: 24px 0;">
 
           <h3>Import Settings</h3>
-          <p style="color: #aaa; font-size: 0.9rem;">Restore or share configuration from a previously exported JSON file.</p>
+          <p style="color: #aaa; font-size: 0.9rem;">Restore or share configuration from a previously exported JSON file (strictly schema-validated).</p>
           <input type="file" id="importFileInput" accept=".json" style="display: none;">
           <button id="btnImportSettings" class="btn btn-secondary">Import JSON File</button>
+          <div id="importStatus" class="shortcut-hint" style="display: none;"></div>
         </div>
       </section>
     </main>

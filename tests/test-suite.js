@@ -4,14 +4,15 @@
  * error boundary isolation, and performance budgeting.
  */
 
-import { parseColor, rgbToHsl, hslToRgb, getLuminance, isDark, isLight, isTransparent, darkenColor, lightenColor } from '../src/content/utils/color.js';
+import { parseColor, rgbToHsl, hslToRgb, getLuminance, getContrastRatio, isDark, isLight, isTransparent, darkenColor, lightenColor } from '../src/content/utils/color.js';
 import { classifyElement, shouldSkipElement } from '../src/content/utils/classifier.js';
 import { StyleCache, DEFAULT_STYLE_CACHE_SIZE, getElementClassSignature } from '../src/content/utils/style-cache.js';
 import { getComputedColors, clearStyleCache } from '../src/content/utils/dom.js';
 import { ViewportBatchProcessor } from '../src/content/utils/viewport-batcher.js';
 import { processElementBatch } from '../src/content/utils/batch-styler.js';
 import { THEME_PRESETS } from '../src/content/themes/presets.js';
-import { getTheme, getThemeCSS, getScrollbarCSS } from '../src/content/themes/index.js';
+import { getTheme, getThemeCSS, getScrollbarCSS, WCAG_AAA_RATIO } from '../src/content/themes/index.js';
+import { resolveReaderSettings, generateReaderCSS } from '../src/content/handlers/reader-mode.js';
 import { getSiteFixCSS } from '../src/content/handlers/site-fixes.js';
 import { sanitizeCSS, isSafeCSS } from '../src/content/utils/css-sanitizer.js';
 import {
@@ -32,7 +33,13 @@ import {
 } from '../src/content/handlers/pdf-viewer.js';
 import { ErrorBoundary } from '../src/content/utils/error-boundary.js';
 import { PerformanceBudget } from '../src/content/utils/performance.js';
-import { ENGINES, THEMES, ELEMENT_TYPES, DEFAULTS } from '../src/shared/constants.js';
+import { ENGINES, THEMES, ELEMENT_TYPES, DEFAULTS, READER_FONTS } from '../src/shared/constants.js';
+import {
+  validateAndSanitizeSettings,
+  buildExportPayload,
+  filterSiteOverrides,
+  isValidHostname
+} from '../src/shared/settings-schema.js';
 import {
   SHORTCUT_ACTIONS,
   CHROME_SHORTCUTS_URL,
@@ -677,6 +684,115 @@ testSection('Memory & Layout Thrash Micro-Optimizations (LRU Cache & Viewport Ba
     clearStyleCache();
     globalThis.window = prevWindow;
   }
+});
+
+// ── 10. High-Contrast AAA, Reader Typography, Search & Schema Validation ───────
+testSection('High-Contrast AAA, Reader Typography, Site Search & Schema Validation', () => {
+  // 1. WCAG AAA High-Contrast Mode (7:1+ contrast across all presets & custom themes)
+  assert(WCAG_AAA_RATIO === 7.0, 'WCAG AAA contrast threshold set to 7.0');
+  const luminanceOf = (c) => {
+    const { r, g, b } = parseColor(c);
+    return getLuminance(r, g, b);
+  };
+
+  for (const key of Object.keys(THEME_PRESETS)) {
+    const hcTheme = getTheme(key, null, true);
+    const textOnBg = getContrastRatio(luminanceOf(hcTheme.text), luminanceOf(hcTheme.bg));
+    const textOnSurface = getContrastRatio(luminanceOf(hcTheme.text), luminanceOf(hcTheme.surface));
+    const accentOnSurface = getContrastRatio(luminanceOf(hcTheme.accent), luminanceOf(hcTheme.surface));
+    assert(hcTheme.isHighContrast === true, `High-contrast flag set on ${key}`);
+    assert(textOnBg >= 7.0 && textOnSurface >= 7.0, `Preset ${key} AAA text contrast >= 7:1 (bg=${textOnBg.toFixed(1)}, surface=${textOnSurface.toFixed(1)})`);
+    assert(accentOnSurface >= 7.0, `Preset ${key} AAA accent contrast >= 7:1 (${accentOnSurface.toFixed(1)})`);
+  }
+
+  const lowContrastCustom = {
+    custom: {
+      name: 'Low',
+      bg: '#2b2b2b',
+      surface: '#3a3a3a',
+      text: '#777777',
+      textSecondary: '#666666',
+      accent: '#4a5568',
+      border: '#444444'
+    }
+  };
+  const boostedCustom = getTheme('custom', lowContrastCustom, true);
+  const boostedRatio = getContrastRatio(luminanceOf(boostedCustom.text), luminanceOf(boostedCustom.surface));
+  assert(boostedRatio >= 7.0, `Low-contrast custom theme boosted to >= 7:1 (${boostedRatio.toFixed(1)})`);
+
+  const hcCSS = getThemeCSS(boostedCustom);
+  assert(hcCSS.includes(':focus-visible') && hcCSS.includes('text-decoration: underline'), 'High-contrast CSS injects focus outlines and link underlines');
+
+  // 2. Reading Mode Typography Controls
+  const clampedLow = resolveReaderSettings({ fontFamily: 'comic', fontSize: 6, maxWidth: 100 });
+  assert(clampedLow.fontFamily === 'sans', 'Invalid font family falls back to sans');
+  assert(clampedLow.fontSize === 14, 'Font size clamped at minimum 14px');
+  assert(clampedLow.maxWidth === 500, 'Column width clamped at minimum 500px');
+
+  const clampedHigh = resolveReaderSettings({ fontFamily: 'mono', fontSize: 48, maxWidth: 2500 });
+  assert(clampedHigh.fontFamily === 'mono', 'Accepts Developer Monospace font');
+  assert(clampedHigh.fontSize === 24, 'Font size clamped at maximum 24px');
+  assert(clampedHigh.maxWidth === 1000, 'Column width clamped at maximum 1000px');
+
+  const readerCSS = generateReaderCSS(THEME_PRESETS.nord, { fontFamily: 'serif', fontSize: 20, maxWidth: 820 });
+  assert(readerCSS.includes(READER_FONTS.serif), 'Reader CSS injects Classic Serif font stack');
+  assert(readerCSS.includes('--dmj-reader-size: 20px'), 'Reader CSS sets font size variable');
+  assert(readerCSS.includes('--dmj-reader-width: 820px'), 'Reader CSS sets column width variable');
+  assert(readerCSS.includes('.dmj-reader-toolbar'), 'Reader CSS styles floating typography toolbar');
+
+  // 3. Site Rules Real-Time Search Filter
+  const mockOverrides = {
+    'docs.google.com': { engine: ENGINES.HYBRID, enabled: true },
+    'github.com': { engine: ENGINES.CSS_INJECTION, enabled: true },
+    'gist.github.com': { engine: ENGINES.CSS_INJECTION, enabled: false },
+    'wikipedia.org': { engine: ENGINES.SMART_INVERSION, enabled: true }
+  };
+  const allFiltered = filterSiteOverrides(mockOverrides, '');
+  assert(allFiltered.length === 4 && allFiltered[0][0] === 'docs.google.com', 'Returns sorted all entries when query empty');
+  const ghMatches = filterSiteOverrides(mockOverrides, '  GITHUB ');
+  assert(ghMatches.length === 2 && ghMatches[0][0] === 'gist.github.com' && ghMatches[1][0] === 'github.com', 'Filters domains case-insensitively with sorting');
+
+  // 4. Strict Export/Import Schema Validation
+  assert(isValidHostname('sub.example.com') === true, 'Accepts valid subdomain');
+  assert(isValidHostname('__proto__') === false && isValidHostname('bad host!') === false, 'Rejects dangerous/malformed hostnames');
+
+  assert(validateAndSanitizeSettings(null).valid === false, 'Rejects null JSON import');
+  assert(validateAndSanitizeSettings([]).valid === false, 'Rejects array JSON import');
+  assert(validateAndSanitizeSettings({ hello: 'world' }).valid === false, 'Rejects unrelated JSON object');
+  assert(validateAndSanitizeSettings({ engine: 'not-an-engine' }).valid === false, 'Rejects unknown engine enum');
+
+  const dirtyImport = JSON.parse(`{
+    "enabled": true,
+    "engine": "hybrid",
+    "theme": "dracula",
+    "highContrast": true,
+    "contrast": 999,
+    "brightness": 10,
+    "siteOverrides": {
+      "github.com": { "engine": "css-injection", "theme": "nord", "enabled": true },
+      "bad domain!!": { "enabled": true },
+      "__proto__": { "admin": true }
+    },
+    "customCss": {
+      "example.com": "body { color: #fff; } @import url('https://evil.com/x.css');"
+    },
+    "readerSettings": { "fontFamily": "serif", "fontSize": 32, "maxWidth": 400 },
+    "__proto__": { "polluted": true }
+  }`);
+
+  const validated = validateAndSanitizeSettings(dirtyImport);
+  assert(validated.valid === true, 'Validates & sanitizes mixed import payload');
+  assert(validated.sanitized.contrast === 150 && validated.sanitized.brightness === 50, 'Clamps out-of-range contrast & brightness');
+  assert(validated.sanitized.highContrast === true, 'Preserves valid highContrast boolean');
+  assert(!Object.prototype.hasOwnProperty.call(validated.sanitized.siteOverrides, 'bad domain!!'), 'Drops invalid hostname overrides');
+  assert(!Object.prototype.hasOwnProperty.call(validated.sanitized.siteOverrides, '__proto__'), 'Strips __proto__ key from overrides');
+  assert(validated.sanitized.customCss['example.com'].includes('color: #fff') && !validated.sanitized.customCss['example.com'].includes('@import'), 'Sanitizes unsafe CSS on import');
+  assert(validated.warnings.length >= 2, 'Emits warnings for dropped/sanitized fields');
+  assert(validated.sanitized.readerSettings.fontSize === 24 && validated.sanitized.readerSettings.maxWidth === 500, 'Clamps imported reader typography');
+
+  const exported = buildExportPayload(DEFAULTS);
+  const roundTrip = validateAndSanitizeSettings(exported);
+  assert(exported._exportVersion === 1 && roundTrip.valid === true, 'Export snapshot round-trips cleanly through schema validator');
 });
 
 // ── Summary ────────────────────────────────────────────────────────────────────

@@ -18,6 +18,7 @@ export async function getSettings() {
       ...raw,
       schedule: { ...DEFAULTS.schedule, ...(raw.schedule ?? {}) },
       shortcuts: { ...DEFAULTS.shortcuts, ...(raw.shortcuts ?? {}) },
+      readerSettings: { ...DEFAULTS.readerSettings, ...(raw.readerSettings ?? {}) },
     };
   } catch (err) {
     console.error('[DarkModeJutsu] getSettings failed:', err);
@@ -169,6 +170,7 @@ export function onSettingsChanged(callback) {
         ...raw,
         schedule: { ...DEFAULTS.schedule, ...(raw.schedule ?? {}) },
         shortcuts: { ...DEFAULTS.shortcuts, ...(raw.shortcuts ?? {}) },
+        readerSettings: { ...DEFAULTS.readerSettings, ...(raw.readerSettings ?? {}) },
       };
       callback(newSettings);
     } catch (err) {

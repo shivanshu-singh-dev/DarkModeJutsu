@@ -1,32 +1,132 @@
 /**
  * @fileoverview Theme manager for DarkModeJutsu.
- * Handles theme resolution, CSS custom property injection, and scrollbar styling.
+ * Handles theme resolution, WCAG AAA High-Contrast synthesis, CSS custom property injection,
+ * and scrollbar styling.
  */
 
 import { THEME_PRESETS } from './presets.js';
+import { parseColor, getLuminance, getContrastRatio, darkenColor, lightenColor } from '../utils/color.js';
 
 /** @type {string} ID for the theme CSS custom properties style element */
 const THEME_STYLE_ID = 'dmj-theme-vars';
 
+/** Minimum contrast ratio required by WCAG 2.1 AAA for normal body text. */
+export const WCAG_AAA_RATIO = 7.0;
+
+function colorLuminance(cssColor) {
+  const { r, g, b } = parseColor(cssColor);
+  return getLuminance(r, g, b);
+}
+
 /**
- * Resolves a theme key to a theme object. Supports custom user themes and falls back to midnight.
+ * Adjusts a foreground color lighter step-by-step until it satisfies `targetRatio`
+ * against the given background color, preserving hue where possible and falling back to `#ffffff`.
+ *
+ * @param {string} fgColor
+ * @param {string} bgColor
+ * @param {number} [targetRatio=7.0]
+ * @param {string} [fallback='#ffffff']
+ * @returns {string}
+ */
+function ensureMinContrast(fgColor, bgColor, targetRatio = WCAG_AAA_RATIO, fallback = '#ffffff') {
+  const bgLum = colorLuminance(bgColor);
+  let candidate = fgColor || fallback;
+
+  if (getContrastRatio(colorLuminance(candidate), bgLum) >= targetRatio) {
+    return candidate;
+  }
+
+  for (let step = 10; step <= 100; step += 10) {
+    const lightened = lightenColor(candidate, step);
+    if (getContrastRatio(colorLuminance(lightened), bgLum) >= targetRatio) {
+      return lightened;
+    }
+  }
+
+  return fallback;
+}
+
+/**
+ * Produces a WCAG AAA (7:1+ contrast) variant of any theme palette.
+ *
+ * @param {Object} baseTheme - Resolved theme palette object.
+ * @returns {Object} High-contrast accessible theme object.
+ */
+export function applyHighContrastTheme(baseTheme) {
+  const theme = baseTheme || THEME_PRESETS.midnight;
+
+  // Enforce ultra-dark background & surface for maximum dynamic range
+  let bg = '#000000';
+  if (colorLuminance(theme.bg) <= 0.008) {
+    bg = theme.bg;
+  }
+
+  let surface = darkenColor(theme.surface, 14);
+  if (colorLuminance(surface) > 0.025) {
+    surface = '#0d0d0d';
+  }
+
+  const surfaceHover = lightenColor(surface, 10);
+  const text = ensureMinContrast('#ffffff', surface, WCAG_AAA_RATIO, '#ffffff');
+  const textSecondary = ensureMinContrast(theme.textSecondary || '#e0e0e0', surface, WCAG_AAA_RATIO, '#f0f0f0');
+  const accent = ensureMinContrast(theme.accent || '#80bfff', surface, WCAG_AAA_RATIO, '#99ccff');
+  const border = ensureMinContrast(theme.border || '#757575', surface, 4.5, '#8a8a8a');
+
+  return {
+    ...theme,
+    name: `${theme.name} (High Contrast)`,
+    bg,
+    surface,
+    surfaceHover,
+    text,
+    textSecondary,
+    accent,
+    border,
+    scrollbarTrack: bg,
+    scrollbarThumb: border,
+    isHighContrast: true
+  };
+}
+
+/**
+ * Resolves a theme key to a theme object. Supports custom user themes, optional
+ * WCAG AAA High-Contrast boost, and falls back to Midnight.
+ *
  * @param {string} themeKey - The theme key to look up.
  * @param {Object} [customThemes] - Optional custom themes map from user settings.
+ * @param {boolean} [highContrast=false] - Whether to apply WCAG AAA 7:1 contrast boost.
  * @returns {Object} The resolved theme object.
  */
-export function getTheme(themeKey, customThemes) {
+export function getTheme(themeKey, customThemes, highContrast = false) {
+  let resolved;
   if (customThemes && customThemes[themeKey]) {
-    return { ...THEME_PRESETS.midnight, ...customThemes[themeKey] };
+    resolved = { ...THEME_PRESETS.midnight, ...customThemes[themeKey] };
+  } else {
+    resolved = THEME_PRESETS[themeKey] || THEME_PRESETS.midnight;
   }
-  return THEME_PRESETS[themeKey] || THEME_PRESETS.midnight;
+
+  return highContrast ? applyHighContrastTheme(resolved) : resolved;
 }
 
 /**
  * Generates a CSS string that sets CSS custom properties on :root for the given theme.
+ * Adds keyboard focus outlines and link underlines when High-Contrast mode is active.
+ *
  * @param {Object} theme - The theme object.
  * @returns {string} CSS string with custom properties.
  */
 export function getThemeCSS(theme) {
+  const highContrastRules = theme.isHighContrast
+    ? `
+:focus-visible {
+  outline: 2px solid ${theme.accent} !important;
+  outline-offset: 2px !important;
+}
+a:link, a:visited {
+  text-decoration: underline !important;
+}`
+    : '';
+
   return `:root {
   --dmj-bg: ${theme.bg};
   --dmj-surface: ${theme.surface};
@@ -36,7 +136,7 @@ export function getThemeCSS(theme) {
   --dmj-accent: ${theme.accent};
   --dmj-border: ${theme.border};
   color-scheme: dark;
-}`;
+}${highContrastRules}`;
 }
 
 /**

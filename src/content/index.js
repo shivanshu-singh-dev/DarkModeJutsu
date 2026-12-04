@@ -9,7 +9,7 @@
  */
 
 import { ENGINES, THEMES, MESSAGES, DEFAULTS } from '../shared/constants.js';
-import { getSettings, getSiteOverride, setSiteOverride, getCustomCss } from '../shared/storage.js';
+import { getSettings, saveSettings, getSiteOverride, setSiteOverride, getCustomCss } from '../shared/storage.js';
 import { getRemoteFixesCache } from '../shared/remote-fixes.js';
 import { onMessage } from '../shared/messaging.js';
 import { matchesShortcut } from '../shared/shortcuts.js';
@@ -109,7 +109,7 @@ function activate(engineKey, themeKey) {
       return;
     }
 
-    const theme = getTheme(themeKey, activeSettings.customThemes);
+    const theme = getTheme(themeKey, activeSettings.customThemes, !!activeSettings.highContrast);
     getRemoteFixesCache().then((cache) => {
       engine.apply(theme, { remoteFixes: cache?.fixes || {} });
     }).catch(() => {
@@ -198,6 +198,14 @@ async function init() {
 
 // ── Message Listener ──────────────────────────────────────────────────────────
 
+function toggleReaderModeForPage() {
+  const theme = getTheme(currentThemeKey, activeSettings.customThemes, !!activeSettings.highContrast);
+  return readerMode.toggle(theme, activeSettings.readerSettings, (nextReaderSettings) => {
+    activeSettings.readerSettings = nextReaderSettings;
+    saveSettings({ readerSettings: nextReaderSettings });
+  });
+}
+
 onMessage((message, _sender) => {
   if (!message) return undefined;
   const { type, data } = message;
@@ -223,8 +231,7 @@ onMessage((message, _sender) => {
       return { theme: currentThemeKey };
 
     case MESSAGES.TOGGLE_READER_MODE: {
-      const theme = getTheme(currentThemeKey, activeSettings.customThemes);
-      const active = readerMode.toggle(theme);
+      const active = toggleReaderModeForPage();
       return { readerMode: active };
     }
 
@@ -255,6 +262,12 @@ onMessage((message, _sender) => {
       return (async () => {
         if (data?.shortcuts) {
           activeSettings.shortcuts = { ...DEFAULTS.shortcuts, ...data.shortcuts };
+        }
+        if (data?.readerSettings) {
+          activeSettings.readerSettings = { ...DEFAULTS.readerSettings, ...data.readerSettings };
+          if (readerMode.isReaderModeActive()) {
+            readerMode.updateTypography(activeSettings.readerSettings);
+          }
         }
         deactivate();
         await init();
@@ -365,8 +378,7 @@ async function handleCustomShortcutKeydown(event) {
     if (matchesShortcut(event, shortcuts.toggleReaderMode)) {
       event.preventDefault();
       event.stopPropagation();
-      const theme = getTheme(currentThemeKey, activeSettings.customThemes);
-      const active = readerMode.toggle(theme);
+      const active = toggleReaderModeForPage();
       showShortcutToast(`Reader Mode: ${active ? 'On' : 'Off'}`);
       return;
     }

@@ -1,37 +1,268 @@
 /**
  * @module handlers/reader-mode
- * @description Clean dark Reading Mode for distraction-free reading of articles.
+ * @description Clean dark Reading Mode for distraction-free reading of articles,
+ * featuring interactive typography controls (font family, font size, column width)
+ * and safe DOM extraction.
  */
+
+import { DEFAULTS, READER_FONTS } from '../../shared/constants.js';
 
 const READER_CONTAINER_ID = 'dmj-reader-mode-container';
-const READER_ORIGINAL_HIDE_CLASS = 'dmj-reader-hide-original';
 
 let isActive = false;
+let escapeListener = null;
+
+function clamp(val, min, max, fallback) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(Math.max(Math.round(num), min), max);
+}
 
 /**
- * Toggles reading mode on or off.
- * @param {object} theme
- * @returns {boolean} New state (true if active).
+ * Normalizes and clamps Reading Mode typography preferences.
+ * @param {object} [prefs]
+ * @returns {{ fontFamily: string, fontSize: number, maxWidth: number }}
  */
-export function toggle(theme) {
-  if (isActive) {
-    disable();
-    return false;
-  } else {
-    enable(theme);
-    return true;
+export function resolveReaderSettings(prefs) {
+  const raw = prefs || {};
+  return {
+    fontFamily: Object.prototype.hasOwnProperty.call(READER_FONTS, raw.fontFamily)
+      ? raw.fontFamily
+      : DEFAULTS.readerSettings.fontFamily,
+    fontSize: clamp(raw.fontSize, 14, 24, DEFAULTS.readerSettings.fontSize),
+    maxWidth: clamp(raw.maxWidth, 500, 1000, DEFAULTS.readerSettings.maxWidth)
+  };
+}
+
+/**
+ * Generates scoped stylesheet for Reading Mode with live CSS variable controls.
+ * @param {object} theme
+ * @param {object} [prefs]
+ * @returns {string}
+ */
+export function generateReaderCSS(theme, prefs) {
+  const resolved = resolveReaderSettings(prefs);
+  const fontStack = READER_FONTS[resolved.fontFamily] || READER_FONTS.sans;
+  const bg = theme?.bg || '#0a0a0a';
+  const surface = theme?.surface || '#1a1a1a';
+  const text = theme?.text || '#e0e0e0';
+  const accent = theme?.accent || '#6c9fff';
+  const border = theme?.border || '#333333';
+
+  return `
+    #${READER_CONTAINER_ID} {
+      --dmj-reader-font: ${fontStack};
+      --dmj-reader-size: ${resolved.fontSize}px;
+      --dmj-reader-width: ${resolved.maxWidth}px;
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      overflow-y: auto !important;
+      background-color: ${bg} !important;
+      color: ${text} !important;
+      z-index: 2147483647 !important;
+      padding: 80px 20px 100px !important;
+      box-sizing: border-box !important;
+      font-family: var(--dmj-reader-font) !important;
+      line-height: 1.75 !important;
+    }
+    #${READER_CONTAINER_ID} .dmj-reader-toolbar {
+      position: fixed !important;
+      top: 16px !important;
+      left: 50% !important;
+      transform: translateX(-50%) !important;
+      z-index: 2147483647 !important;
+      display: flex !important;
+      align-items: center !important;
+      gap: 12px !important;
+      flex-wrap: wrap !important;
+      background: ${surface} !important;
+      color: ${text} !important;
+      border: 1px solid ${border} !important;
+      border-radius: 10px !important;
+      padding: 8px 14px !important;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55) !important;
+      font-family: ${READER_FONTS.sans} !important;
+      font-size: 13px !important;
+    }
+    #${READER_CONTAINER_ID} .dmj-rt-group {
+      display: inline-flex !important;
+      align-items: center !important;
+      gap: 4px !important;
+      padding-right: 10px !important;
+      border-right: 1px solid ${border} !important;
+    }
+    #${READER_CONTAINER_ID} .dmj-rt-group:last-of-type {
+      border-right: none !important;
+      padding-right: 0 !important;
+    }
+    #${READER_CONTAINER_ID} .dmj-rt-btn {
+      background: ${bg} !important;
+      color: ${text} !important;
+      border: 1px solid ${border} !important;
+      border-radius: 6px !important;
+      padding: 4px 10px !important;
+      cursor: pointer !important;
+      font-size: 12px !important;
+      font-weight: 600 !important;
+      line-height: 1.4 !important;
+    }
+    #${READER_CONTAINER_ID} .dmj-rt-btn.active {
+      border-color: ${accent} !important;
+      color: ${accent} !important;
+    }
+    #${READER_CONTAINER_ID} .dmj-rt-value {
+      min-width: 44px !important;
+      text-align: center !important;
+      font-variant-numeric: tabular-nums !important;
+      font-size: 12px !important;
+      color: ${text} !important;
+    }
+    #${READER_CONTAINER_ID} .dmj-rt-slider {
+      width: 84px !important;
+      accent-color: ${accent} !important;
+      cursor: pointer !important;
+    }
+    #${READER_CONTAINER_ID} .dmj-reader-close {
+      background: ${surface} !important;
+      color: ${text} !important;
+      border: 1px solid ${border} !important;
+      border-radius: 6px !important;
+      padding: 5px 12px !important;
+      cursor: pointer !important;
+      font-weight: 600 !important;
+      font-size: 12px !important;
+    }
+    #${READER_CONTAINER_ID} .dmj-reader-close:hover {
+      border-color: ${accent} !important;
+    }
+    #${READER_CONTAINER_ID} .dmj-reader-inner {
+      max-width: var(--dmj-reader-width) !important;
+      margin: 0 auto !important;
+    }
+    #${READER_CONTAINER_ID} h1 {
+      font-size: calc(var(--dmj-reader-size) * 1.9) !important;
+      line-height: 1.28 !important;
+      margin-bottom: 24px !important;
+      color: ${accent} !important;
+    }
+    #${READER_CONTAINER_ID} h2,
+    #${READER_CONTAINER_ID} h3,
+    #${READER_CONTAINER_ID} h4 {
+      color: ${text} !important;
+      margin-top: 28px !important;
+      margin-bottom: 12px !important;
+      line-height: 1.35 !important;
+    }
+    #${READER_CONTAINER_ID} p,
+    #${READER_CONTAINER_ID} li,
+    #${READER_CONTAINER_ID} blockquote {
+      font-size: var(--dmj-reader-size) !important;
+      margin-bottom: 18px !important;
+      color: ${text} !important;
+    }
+    #${READER_CONTAINER_ID} a {
+      color: ${accent} !important;
+    }
+    #${READER_CONTAINER_ID} blockquote {
+      border-left: 3px solid ${accent} !important;
+      padding-left: 16px !important;
+      margin-left: 0 !important;
+      opacity: 0.9 !important;
+    }
+    #${READER_CONTAINER_ID} img {
+      max-width: 100% !important;
+      height: auto !important;
+      border-radius: 8px !important;
+      margin: 20px 0 !important;
+    }
+    #${READER_CONTAINER_ID} pre,
+    #${READER_CONTAINER_ID} code {
+      font-family: ${READER_FONTS.mono} !important;
+      background: ${surface} !important;
+      border: 1px solid ${border} !important;
+      border-radius: 6px !important;
+    }
+    #${READER_CONTAINER_ID} pre {
+      padding: 16px !important;
+      overflow-x: auto !important;
+      font-size: calc(var(--dmj-reader-size) * 0.85) !important;
+    }
+  `;
+}
+
+/**
+ * Strips potentially active script/embed nodes and inline event attributes from cloned elements.
+ * @param {Element} root
+ */
+function sanitizeClonedNode(root) {
+  if (!root || !root.querySelectorAll) return;
+  const blocked = root.querySelectorAll('script, iframe, object, embed, style');
+  for (let i = 0; i < blocked.length; i++) {
+    blocked[i].remove();
+  }
+  const all = root.querySelectorAll('*');
+  for (let i = 0; i < all.length; i++) {
+    const el = all[i];
+    if (!el.attributes) continue;
+    for (let j = el.attributes.length - 1; j >= 0; j--) {
+      const attr = el.attributes[j].name.toLowerCase();
+      if (attr.startsWith('on')) {
+        el.removeAttribute(el.attributes[j].name);
+      } else if ((attr === 'href' || attr === 'src') && /^\s*javascript:/i.test(el.getAttribute(attr) || '')) {
+        el.removeAttribute(el.attributes[j].name);
+      }
+    }
   }
 }
 
 /**
- * Enables reading mode.
+ * Toggles reading mode on or off.
  * @param {object} theme
+ * @param {object} [readerSettings]
+ * @param {(nextSettings: object) => void} [onSettingsChange]
+ * @returns {boolean} New state (true if active).
  */
-export function enable(theme) {
+export function toggle(theme, readerSettings, onSettingsChange) {
+  if (isActive) {
+    disable();
+    return false;
+  }
+  enable(theme, readerSettings, onSettingsChange);
+  return true;
+}
+
+/**
+ * Updates live Reading Mode CSS variables when typography settings change from storage or toolbar.
+ * @param {object} readerSettings
+ */
+export function updateTypography(readerSettings) {
+  try {
+    const container = document.getElementById(READER_CONTAINER_ID);
+    if (!container) return;
+    const resolved = resolveReaderSettings(readerSettings);
+    container.style.setProperty('--dmj-reader-font', READER_FONTS[resolved.fontFamily]);
+    container.style.setProperty('--dmj-reader-size', `${resolved.fontSize}px`);
+    container.style.setProperty('--dmj-reader-width', `${resolved.maxWidth}px`);
+  } catch {
+    // swallow
+  }
+}
+
+/**
+ * Enables reading mode with interactive typography toolbar controls.
+ * @param {object} theme
+ * @param {object} [readerSettings]
+ * @param {(nextSettings: object) => void} [onSettingsChange]
+ */
+export function enable(theme, readerSettings, onSettingsChange) {
   try {
     if (isActive) return;
 
-    // Find main content: <article>, [role="main"], <main>, or best heuristic
+    const currentPrefs = resolveReaderSettings(readerSettings);
+
     const candidate =
       document.querySelector('article') ||
       document.querySelector('[role="main"]') ||
@@ -40,96 +271,131 @@ export function enable(theme) {
       document.querySelector('.article-body') ||
       document.body;
 
-    // Extract title
     const titleEl = document.querySelector('h1') || document.querySelector('title');
     const titleText = titleEl ? titleEl.textContent.trim() : document.title;
 
-    // Clone candidate paragraphs and images
     const contentClone = document.createElement('div');
     contentClone.className = 'dmj-reader-body';
 
     const items = candidate.querySelectorAll('p, h2, h3, h4, blockquote, ul, ol, img, pre');
     if (items.length > 0) {
       items.forEach((item) => {
-        contentClone.appendChild(item.cloneNode(true));
+        const cloned = item.cloneNode(true);
+        sanitizeClonedNode(cloned);
+        contentClone.appendChild(cloned);
       });
     } else {
-      contentClone.innerHTML = candidate.innerHTML;
+      const p = document.createElement('p');
+      p.textContent = candidate.textContent?.trim() || '';
+      contentClone.appendChild(p);
     }
 
-    // Create reader container
     const container = document.createElement('div');
     container.id = READER_CONTAINER_ID;
-    container.innerHTML = `
-      <style>
-        #${READER_CONTAINER_ID} {
-          position: fixed !important;
-          top: 0 !important;
-          left: 0 !important;
-          width: 100vw !important;
-          height: 100vh !important;
-          overflow-y: auto !important;
-          background-color: ${theme.bg} !important;
-          color: ${theme.text} !important;
-          z-index: 2147483647 !important;
-          padding: 60px 20px 100px !important;
-          box-sizing: border-box !important;
-          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", serif !important;
-          line-height: 1.8 !important;
-        }
-        #${READER_CONTAINER_ID} .dmj-reader-inner {
-          max-width: 740px !important;
-          margin: 0 auto !important;
-        }
-        #${READER_CONTAINER_ID} .dmj-reader-close {
-          position: fixed !important;
-          top: 20px !important;
-          right: 24px !important;
-          background: ${theme.surface} !important;
-          color: ${theme.text} !important;
-          border: 1px solid ${theme.border} !important;
-          border-radius: 6px !important;
-          padding: 8px 16px !important;
-          cursor: pointer !important;
-          font-weight: 600 !important;
-          font-size: 14px !important;
-          box-shadow: 0 4px 12px rgba(0,0,0,0.5) !important;
-        }
-        #${READER_CONTAINER_ID} h1 {
-          font-size: 2.2rem !important;
-          line-height: 1.3 !important;
-          margin-bottom: 24px !important;
-          color: ${theme.accent} !important;
-        }
-        #${READER_CONTAINER_ID} p {
-          font-size: 1.15rem !important;
-          margin-bottom: 20px !important;
-        }
-        #${READER_CONTAINER_ID} img {
-          max-width: 100% !important;
-          height: auto !important;
-          border-radius: 8px !important;
-          margin: 20px 0 !important;
-        }
-        #${READER_CONTAINER_ID} pre {
-          background: ${theme.surface} !important;
-          border: 1px solid ${theme.border} !important;
-          padding: 16px !important;
-          border-radius: 6px !important;
-          overflow-x: auto !important;
-        }
-      </style>
-      <div class="dmj-reader-inner">
-        <button class="dmj-reader-close" id="dmj-close-reader">✕ Exit Reading Mode</button>
-        <h1>${titleText}</h1>
-        <div class="dmj-content-area"></div>
-      </div>
-    `;
 
-    container.querySelector('.dmj-content-area').appendChild(contentClone);
+    const styleEl = document.createElement('style');
+    styleEl.textContent = generateReaderCSS(theme, currentPrefs);
+    container.appendChild(styleEl);
+
+    // Floating typography toolbar
+    const toolbar = document.createElement('div');
+    toolbar.className = 'dmj-reader-toolbar';
+
+    // 1. Font family group
+    const fontGroup = document.createElement('div');
+    fontGroup.className = 'dmj-rt-group';
+    const fontBtns = [];
+    for (const [key, label] of [['sans', 'Sans'], ['serif', 'Serif'], ['mono', 'Mono']]) {
+      const btn = document.createElement('button');
+      btn.className = `dmj-rt-btn${currentPrefs.fontFamily === key ? ' active' : ''}`;
+      btn.textContent = label;
+      btn.title = `Use ${label} font`;
+      btn.addEventListener('click', () => {
+        currentPrefs.fontFamily = key;
+        fontBtns.forEach((b) => b.classList.toggle('active', b === btn));
+        updateTypography(currentPrefs);
+        if (typeof onSettingsChange === 'function') onSettingsChange({ ...currentPrefs });
+      });
+      fontBtns.push(btn);
+      fontGroup.appendChild(btn);
+    }
+
+    // 2. Font size group (14px - 24px)
+    const sizeGroup = document.createElement('div');
+    sizeGroup.className = 'dmj-rt-group';
+    const btnDecSize = document.createElement('button');
+    btnDecSize.className = 'dmj-rt-btn';
+    btnDecSize.textContent = 'A-';
+    btnDecSize.title = 'Decrease font size';
+    const sizeLabel = document.createElement('span');
+    sizeLabel.className = 'dmj-rt-value';
+    sizeLabel.textContent = `${currentPrefs.fontSize}px`;
+    const btnIncSize = document.createElement('button');
+    btnIncSize.className = 'dmj-rt-btn';
+    btnIncSize.textContent = 'A+';
+    btnIncSize.title = 'Increase font size';
+
+    const updateSize = (delta) => {
+      currentPrefs.fontSize = clamp(currentPrefs.fontSize + delta, 14, 24, currentPrefs.fontSize);
+      sizeLabel.textContent = `${currentPrefs.fontSize}px`;
+      updateTypography(currentPrefs);
+      if (typeof onSettingsChange === 'function') onSettingsChange({ ...currentPrefs });
+    };
+    btnDecSize.addEventListener('click', () => updateSize(-1));
+    btnIncSize.addEventListener('click', () => updateSize(1));
+    sizeGroup.append(btnDecSize, sizeLabel, btnIncSize);
+
+    // 3. Column width slider (500px - 1000px)
+    const widthGroup = document.createElement('div');
+    widthGroup.className = 'dmj-rt-group';
+    const widthTitle = document.createElement('span');
+    widthTitle.className = 'dmj-rt-value';
+    widthTitle.textContent = `${currentPrefs.maxWidth}px`;
+    const widthSlider = document.createElement('input');
+    widthSlider.type = 'range';
+    widthSlider.min = '500';
+    widthSlider.max = '1000';
+    widthSlider.step = '20';
+    widthSlider.value = String(currentPrefs.maxWidth);
+    widthSlider.className = 'dmj-rt-slider';
+    widthSlider.title = 'Adjust reading column width';
+    widthSlider.addEventListener('input', () => {
+      currentPrefs.maxWidth = clamp(widthSlider.value, 500, 1000, currentPrefs.maxWidth);
+      widthTitle.textContent = `${currentPrefs.maxWidth}px`;
+      updateTypography(currentPrefs);
+    });
+    widthSlider.addEventListener('change', () => {
+      if (typeof onSettingsChange === 'function') onSettingsChange({ ...currentPrefs });
+    });
+    widthGroup.append(widthSlider, widthTitle);
+
+    // 4. Close button
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'dmj-reader-close';
+    closeBtn.id = 'dmj-close-reader';
+    closeBtn.textContent = '✕ Exit Reader';
+    closeBtn.addEventListener('click', disable);
+
+    toolbar.append(fontGroup, sizeGroup, widthGroup, closeBtn);
+
+    const inner = document.createElement('div');
+    inner.className = 'dmj-reader-inner';
+
+    const h1 = document.createElement('h1');
+    h1.textContent = titleText;
+
+    const contentArea = document.createElement('div');
+    contentArea.className = 'dmj-content-area';
+    contentArea.appendChild(contentClone);
+
+    inner.append(h1, contentArea);
+    container.append(toolbar, inner);
     document.body.appendChild(container);
 
-    container.querySelector('#dmj-close-reader').addEventListener('click', disable);
+    escapeListener = (e) => {
+      if (e.key === 'Escape') disable();
+    };
+    window.addEventListener('keydown', escapeListener, false);
 
     isActive = true;
   } catch (err) {
@@ -145,6 +411,10 @@ export function disable() {
     const container = document.getElementById(READER_CONTAINER_ID);
     if (container) {
       container.remove();
+    }
+    if (escapeListener) {
+      window.removeEventListener('keydown', escapeListener, false);
+      escapeListener = null;
     }
     isActive = false;
   } catch {

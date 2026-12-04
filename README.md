@@ -21,16 +21,17 @@ Advanced Manifest V3 Chrome extension providing multiple dark mode rendering eng
 - **Dracula**: `#282a36` high-contrast violet palette.
 - **Solarized**: `#002b36` balanced cyan-teal scheme.
 - **Forest**: `#0d1f0d` subdued emerald theme.
+- **High-Contrast Mode (WCAG AAA)**: Accessibility contrast boost ensuring at least a 7:1 contrast ratio for text and accents across all palettes, with crisp keyboard focus outlines and underlined links.
 - **Custom Theme Studio**: Interactive HSL/hex color designer with real-time preview.
 
 ### Tools and Automation
 - **Community Site Fixes**: Daily background synchronization of curated rules for top websites with strict CSS sanitization.
-- **Reading Mode**: Extracts main readable text into an unobstructed view with dark typography.
+- **Reading Mode & Typography Studio**: Extracts main readable text into a distraction-free overlay with live font switcher (Sans-Serif, Serif, Monospace), font size adjuster (14px–24px), and column width controls (500px–1000px).
 - **Night Schedule**: Automated activation during evening and night hours using local alarms.
-- **Custom CSS Editor**: Write and persist domain-specific CSS overrides directly in extension storage.
+- **Searchable Per-Site Rules & Custom CSS Editor**: Filter per-domain overrides in real time, toggle or delete rules inline, and write domain-specific CSS customizations.
 - **Context Menus**: Quick access to toggle dark mode, switch engines, or open Reader Mode directly from the right-click menu.
 - **Customizable Keyboard Shortcuts**: View and deep-link to Chrome global extension hotkeys (`chrome://extensions/shortcuts`), or bind custom in-page shortcuts via an interactive key recorder for site toggling, Reader Mode, theme cycling, and engine switching.
-- **Configuration Portability**: Export and import settings, rules, and custom themes as JSON.
+- **Schema-Validated Configuration Portability**: Export and import settings, rules, custom CSS, and themes as JSON protected by strict schema validation and prototype-pollution guards.
 
 ### Web Element Safeguards
 - **PDF Viewer Darkening & Canvas Shader**: Specialized high-contrast balanced recoloring shader for Chromium embedded PDFs and web-based canvas viewers (PDF.js) while preserving toolbar controls, navigation UI, and print fidelity.
@@ -75,7 +76,7 @@ Advanced Manifest V3 Chrome extension providing multiple dark mode rendering eng
 ```bash
 node tests/test-suite.js
 ```
-Runs 162 assertions validating color math, WCAG luminance calculations, element classification, engine registration, theme presets, CSS sanitization, constructable stylesheet adoption, PDF viewer canvas shader recoloring, keyboard shortcut parsing, LRU style caching, read-then-write batching, virtual viewport batching, error boundaries, and performance budgets.
+Runs 216 assertions validating color math, WCAG luminance and AAA contrast calculations, element classification, engine registration, theme presets, Reading Mode typography, CSS sanitization, constructable stylesheet adoption, PDF viewer canvas shader recoloring, keyboard shortcut parsing, LRU style caching, read-then-write batching, virtual viewport batching, settings schema validation, error boundaries, and performance budgets.
 
 ### Manifest and Bundle Verification
 ```bash

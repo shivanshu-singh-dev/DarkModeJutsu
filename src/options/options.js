@@ -13,6 +13,12 @@ import {
   findDuplicateShortcut,
   openChromeShortcutsPage
 } from '../shared/shortcuts.js';
+import {
+  validateAndSanitizeSettings,
+  buildExportPayload,
+  filterSiteOverrides,
+  isValidHostname
+} from '../shared/settings-schema.js';
 
 let currentSettings = { ...DEFAULTS };
 
@@ -26,9 +32,15 @@ const tabPanes = document.querySelectorAll('.tab-pane');
 const defaultEngine = document.getElementById('defaultEngine');
 const defaultTheme = document.getElementById('defaultTheme');
 const defaultDimImages = document.getElementById('defaultDimImages');
+const defaultHighContrast = document.getElementById('defaultHighContrast');
 const autoSyncCommunityFixes = document.getElementById('autoSyncCommunityFixes');
 const fixesSyncStatus = document.getElementById('fixesSyncStatus');
 const btnSyncFixesNow = document.getElementById('btnSyncFixesNow');
+const readerFontFamily = document.getElementById('readerFontFamily');
+const readerFontSize = document.getElementById('readerFontSize');
+const readerFontSizeVal = document.getElementById('readerFontSizeVal');
+const readerMaxWidth = document.getElementById('readerMaxWidth');
+const readerMaxWidthVal = document.getElementById('readerMaxWidthVal');
 
 // Custom Theme Studio
 const pickerBg = document.getElementById('pickerBg');
@@ -55,6 +67,8 @@ const newSiteHost = document.getElementById('newSiteHost');
 const newSiteEngine = document.getElementById('newSiteEngine');
 const newSiteTheme = document.getElementById('newSiteTheme');
 const btnAddSiteOverride = document.getElementById('btnAddSiteOverride');
+const siteRulesSearch = document.getElementById('siteRulesSearch');
+const siteRulesCount = document.getElementById('siteRulesCount');
 const siteRulesTableBody = document.getElementById('siteRulesTableBody');
 
 // Custom CSS Editor
@@ -81,6 +95,7 @@ const shortcutRecorderStatus = document.getElementById('shortcutRecorderStatus')
 const btnExportSettings = document.getElementById('btnExportSettings');
 const btnImportSettings = document.getElementById('btnImportSettings');
 const importFileInput = document.getElementById('importFileInput');
+const importStatus = document.getElementById('importStatus');
 
 // ── Tab Navigation ────────────────────────────────────────────────────────────
 
@@ -142,8 +157,23 @@ async function loadAllSettings() {
   defaultEngine.value = currentSettings.engine;
   defaultTheme.value = currentSettings.theme;
   defaultDimImages.checked = !!currentSettings.dimImages;
+  if (defaultHighContrast) {
+    defaultHighContrast.checked = !!currentSettings.highContrast;
+  }
   if (autoSyncCommunityFixes) {
     autoSyncCommunityFixes.checked = currentSettings.autoSyncCommunityFixes !== false;
+  }
+  if (currentSettings.readerSettings) {
+    const r = currentSettings.readerSettings;
+    if (readerFontFamily) readerFontFamily.value = r.fontFamily || 'sans';
+    if (readerFontSize) {
+      readerFontSize.value = String(r.fontSize || 18);
+      if (readerFontSizeVal) readerFontSizeVal.textContent = `${readerFontSize.value}px`;
+    }
+    if (readerMaxWidth) {
+      readerMaxWidth.value = String(r.maxWidth || 740);
+      if (readerMaxWidthVal) readerMaxWidthVal.textContent = `${readerMaxWidth.value}px`;
+    }
   }
   await updateFixesSyncStatus();
 
@@ -192,6 +222,38 @@ defaultTheme.addEventListener('change', async () => {
 defaultDimImages.addEventListener('change', async () => {
   await saveSettings({ dimImages: defaultDimImages.checked });
 });
+
+if (defaultHighContrast) {
+  defaultHighContrast.addEventListener('change', async () => {
+    await saveSettings({ highContrast: defaultHighContrast.checked });
+  });
+}
+
+async function saveReaderTypography() {
+  const readerSettings = {
+    fontFamily: readerFontFamily?.value || 'sans',
+    fontSize: Number(readerFontSize?.value || 18),
+    maxWidth: Number(readerMaxWidth?.value || 740)
+  };
+  currentSettings.readerSettings = readerSettings;
+  await saveSettings({ readerSettings });
+}
+
+if (readerFontFamily) {
+  readerFontFamily.addEventListener('change', saveReaderTypography);
+}
+if (readerFontSize) {
+  readerFontSize.addEventListener('input', () => {
+    if (readerFontSizeVal) readerFontSizeVal.textContent = `${readerFontSize.value}px`;
+  });
+  readerFontSize.addEventListener('change', saveReaderTypography);
+}
+if (readerMaxWidth) {
+  readerMaxWidth.addEventListener('input', () => {
+    if (readerMaxWidthVal) readerMaxWidthVal.textContent = `${readerMaxWidth.value}px`;
+  });
+  readerMaxWidth.addEventListener('change', saveReaderTypography);
+}
 
 if (autoSyncCommunityFixes) {
   autoSyncCommunityFixes.addEventListener('change', async () => {
@@ -254,43 +316,98 @@ btnSaveCustomTheme.addEventListener('click', async () => {
   alert('Custom theme saved successfully! You can select it in the theme picker.');
 });
 
-// Render Site Rules
+// Render Site Rules (with live domain search filtering and safe DOM construction)
 function renderSiteRulesTable() {
-  siteRulesTableBody.innerHTML = '';
+  siteRulesTableBody.textContent = '';
   const overrides = currentSettings.siteOverrides || {};
-  const entries = Object.entries(overrides);
+  const totalCount = Object.keys(overrides).length;
+  const query = siteRulesSearch ? siteRulesSearch.value : '';
+  const entries = filterSiteOverrides(overrides, query);
+
+  if (siteRulesCount) {
+    siteRulesCount.textContent = query.trim()
+      ? `Showing ${entries.length} of ${totalCount} rules`
+      : `${totalCount} ${totalCount === 1 ? 'rule' : 'rules'} configured`;
+  }
 
   if (entries.length === 0) {
-    siteRulesTableBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #888;">No site overrides configured yet.</td></tr>';
+    const emptyTr = document.createElement('tr');
+    const emptyTd = document.createElement('td');
+    emptyTd.colSpan = 5;
+    emptyTd.style.textAlign = 'center';
+    emptyTd.style.color = '#888';
+    emptyTd.textContent = totalCount === 0
+      ? 'No site overrides configured yet.'
+      : `No rules match "${query.trim()}".`;
+    emptyTr.appendChild(emptyTd);
+    siteRulesTableBody.appendChild(emptyTr);
     return;
   }
 
   for (const [host, rule] of entries) {
     const tr = document.createElement('tr');
-    tr.innerHTML = `
-      <td><strong>${host}</strong></td>
-      <td>${rule.engine || 'Default'}</td>
-      <td>${rule.theme || 'Default'}</td>
-      <td>${rule.enabled !== false ? '✅ Active' : '⏸️ Disabled'}</td>
-      <td><button class="btn-delete" data-host="${host}">Delete</button></td>
-    `;
-    siteRulesTableBody.appendChild(tr);
-  }
 
-  siteRulesTableBody.querySelectorAll('.btn-delete').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const host = btn.dataset.host;
+    const hostTd = document.createElement('td');
+    const strong = document.createElement('strong');
+    strong.textContent = host;
+    hostTd.appendChild(strong);
+
+    const engineTd = document.createElement('td');
+    engineTd.textContent = rule.engine || 'Default';
+
+    const themeTd = document.createElement('td');
+    themeTd.textContent = rule.theme || 'Default';
+
+    const statusTd = document.createElement('td');
+    const isRuleEnabled = rule.enabled !== false;
+    statusTd.textContent = isRuleEnabled ? '✅ Active' : '⏸️ Disabled';
+
+    const actionTd = document.createElement('td');
+    const actionWrap = document.createElement('div');
+    actionWrap.className = 'rule-actions';
+
+    const btnToggle = document.createElement('button');
+    btnToggle.className = 'btn-toggle-rule';
+    btnToggle.textContent = isRuleEnabled ? 'Pause' : 'Enable';
+    btnToggle.addEventListener('click', async () => {
+      await setSiteOverride(host, { ...rule, enabled: !isRuleEnabled });
+      currentSettings = await getSettings();
+      renderSiteRulesTable();
+    });
+
+    const btnDelete = document.createElement('button');
+    btnDelete.className = 'btn-delete';
+    btnDelete.textContent = 'Delete';
+    btnDelete.addEventListener('click', async () => {
       await removeSiteOverride(host);
       currentSettings = await getSettings();
       renderSiteRulesTable();
     });
+
+    actionWrap.append(btnToggle, btnDelete);
+    actionTd.appendChild(actionWrap);
+    tr.append(hostTd, engineTd, themeTd, statusTd, actionTd);
+    siteRulesTableBody.appendChild(tr);
+  }
+}
+
+if (siteRulesSearch) {
+  siteRulesSearch.addEventListener('input', () => {
+    renderSiteRulesTable();
   });
 }
 
 // Add Site Override
 btnAddSiteOverride.addEventListener('click', async () => {
-  const host = newSiteHost.value.trim().toLowerCase();
-  if (!host) {
+  let host = newSiteHost.value.trim().toLowerCase();
+  if (host.includes('://')) {
+    try {
+      host = new URL(host).hostname.toLowerCase();
+    } catch {
+      // fall through to validation
+    }
+  }
+  if (!isValidHostname(host)) {
     alert('Please enter a valid hostname (e.g. docs.google.com)');
     return;
   }
@@ -335,9 +452,17 @@ btnSaveSchedule.addEventListener('click', async () => {
   alert('Night schedule settings updated!');
 });
 
+function showImportStatus(message, isError = false) {
+  if (!importStatus) return;
+  importStatus.style.display = 'block';
+  importStatus.textContent = message;
+  importStatus.classList.toggle('error', isError);
+}
+
 // Export Settings
 btnExportSettings.addEventListener('click', () => {
-  const jsonStr = JSON.stringify(currentSettings, null, 2);
+  const payload = buildExportPayload(currentSettings);
+  const jsonStr = JSON.stringify(payload, null, 2);
   const blob = new Blob([jsonStr], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -347,7 +472,7 @@ btnExportSettings.addEventListener('click', () => {
   URL.revokeObjectURL(url);
 });
 
-// Import Settings
+// Import Settings (strictly validated against settings schema)
 btnImportSettings.addEventListener('click', () => {
   importFileInput.click();
 });
@@ -359,12 +484,24 @@ importFileInput.addEventListener('change', (e) => {
   const reader = new FileReader();
   reader.onload = async (event) => {
     try {
-      const imported = JSON.parse(event.target.result);
-      await saveSettings(imported);
-      alert('Settings imported successfully!');
-      loadAllSettings();
+      const parsed = JSON.parse(event.target.result);
+      const validation = validateAndSanitizeSettings(parsed);
+      if (!validation.valid || !validation.sanitized) {
+        showImportStatus(`Import rejected: ${validation.errors.join(' ')}`, true);
+        return;
+      }
+
+      await saveSettings(validation.sanitized);
+      await loadAllSettings();
+
+      const warnSuffix = validation.warnings.length > 0
+        ? ` (${validation.warnings.length} sanitized notice(s): ${validation.warnings[0]})`
+        : '';
+      showImportStatus(`Settings validated and imported successfully!${warnSuffix}`, false);
     } catch {
-      alert('Failed to parse settings JSON file.');
+      showImportStatus('Import failed: File does not contain valid JSON.', true);
+    } finally {
+      importFileInput.value = '';
     }
   };
   reader.readAsText(file);

@@ -24,6 +24,7 @@ const $contrastValue   = /** @type {HTMLSpanElement}  */ (document.getElementByI
 const $brightnessSlider = /** @type {HTMLInputElement} */ (document.getElementById('brightnessSlider'));
 const $brightnessValue  = /** @type {HTMLSpanElement}  */ (document.getElementById('brightnessValue'));
 const $dimImages       = /** @type {HTMLInputElement} */ (document.getElementById('dimImages'));
+const $highContrast    = /** @type {HTMLInputElement|null} */ (document.getElementById('highContrast'));
 const $btnReaderMode   = /** @type {HTMLButtonElement|null} */ (document.getElementById('btnReaderMode'));
 const $btnOpenOptions  = /** @type {HTMLButtonElement|null} */ (document.getElementById('btnOpenOptions'));
 const $btnShortcutHint = /** @type {HTMLButtonElement|null} */ (document.getElementById('btnShortcutHint'));
@@ -92,9 +93,12 @@ function updateUI(settings) {
     $brightnessValue.textContent = `${settings.brightness}%`;
   }
 
-  // Dim images
+  // Dim images & High-Contrast AAA
   if (settings.dimImages != null) {
     $dimImages.checked = settings.dimImages;
+  }
+  if ($highContrast && settings.highContrast != null) {
+    $highContrast.checked = settings.highContrast;
   }
 
   // Per-site override
@@ -222,6 +226,12 @@ $brightnessSlider.addEventListener('change', async () => {
 $dimImages.addEventListener('change', async () => {
   await sendMessage(MESSAGES.SET_STATE, { dimImages: $dimImages.checked });
 });
+
+if ($highContrast) {
+  $highContrast.addEventListener('change', async () => {
+    await sendMessage(MESSAGES.SET_STATE, { highContrast: $highContrast.checked });
+  });
+}
 
 /* ---- Quick Actions ----------------------------------------------- */
 

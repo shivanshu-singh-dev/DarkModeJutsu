@@ -56,12 +56,20 @@ export const MESSAGES = {
   STATE_CHANGED: 'state-changed'
 };
 
+/** Default font stacks for Reading Mode typography controls. */
+export const READER_FONTS = {
+  sans: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+  serif: 'Georgia, Cambria, "Times New Roman", Times, serif',
+  mono: '"Cascadia Code", "Fira Code", Consolas, "Courier New", monospace'
+};
+
 /** Default extension settings applied on first install / missing keys. */
 export const DEFAULTS = {
   enabled: true,
   engine: ENGINES.HYBRID,
   theme: THEMES.MIDNIGHT,
   dimImages: false,
+  highContrast: false,
   contrast: 100,
   brightness: 100,
   autoSyncCommunityFixes: true,
@@ -79,6 +87,11 @@ export const DEFAULTS = {
     toggleReaderMode: 'Alt+Shift+R',
     cycleTheme: 'Alt+Shift+T',
     cycleEngine: 'Alt+Shift+E'
+  },
+  readerSettings: {
+    fontFamily: 'sans',
+    fontSize: 18,
+    maxWidth: 740
   },
   readerMode: false
 };
