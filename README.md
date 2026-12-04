@@ -43,6 +43,11 @@ Advanced Manifest V3 Chrome extension providing multiple dark mode rendering eng
 - **Print Optimization**: Automatically strips all inversion filters when printing (`@media print`).
 - **Performance & Layout Thrash Prevention**: Capped 500-entry O(1) LRU style cache (`StyleCache`) by class/tag signature, read-then-write DOM style batching, `IntersectionObserver` virtual viewport prioritization, and 16ms frame-budgeted mutation batching for large 10,000+ node web applications.
 
+### Security Architecture
+- **Minimal Permissions**: Manifest V3 declares only `storage`, `activeTab`, `contextMenus`, and `alarms`, with zero remote executable code evaluation.
+- **Hardened CSS Sanitizer**: Strips CSS comments, hex escape obfuscation, `@import`, `@charset`, `expression()`, `javascript:`/`vbscript:` protocols, and external or scriptable `url()` calls across custom CSS and community site fixes.
+- **Message Origin & Payload Validation**: Runtime listeners verify `sender.id === chrome.runtime.id`, restrict privileged state mutations to extension UI pages, and guard storage writes against prototype pollution.
+
 ---
 
 ## Installation and Development
@@ -76,7 +81,7 @@ Advanced Manifest V3 Chrome extension providing multiple dark mode rendering eng
 ```bash
 node tests/test-suite.js
 ```
-Runs 216 assertions validating color math, WCAG luminance and AAA contrast calculations, element classification, engine registration, theme presets, Reading Mode typography, CSS sanitization, constructable stylesheet adoption, PDF viewer canvas shader recoloring, keyboard shortcut parsing, LRU style caching, read-then-write batching, virtual viewport batching, settings schema validation, error boundaries, and performance budgets.
+Runs 231 assertions validating color math, WCAG luminance and AAA contrast calculations, element classification, engine registration, theme presets, Reading Mode typography, CSS sanitization and bypass resistance, message origin validation, constructable stylesheet adoption, PDF viewer canvas shader recoloring, keyboard shortcut parsing, LRU style caching, read-then-write batching, virtual viewport batching, settings schema validation, error boundaries, and performance budgets.
 
 ### Manifest and Bundle Verification
 ```bash

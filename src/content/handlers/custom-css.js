@@ -1,17 +1,20 @@
 /**
  * @module handlers/custom-css
- * @description Injects and removes user-defined custom CSS rules per website.
+ * @description Injects and removes sanitized user-defined custom CSS rules per website.
  */
+
+import { sanitizeCSS } from '../utils/css-sanitizer.js';
 
 const CUSTOM_STYLE_ID = 'dmj-custom-site-css';
 
 /**
- * Injects custom CSS rules into the document.
+ * Injects sanitized custom CSS rules into the document.
  * @param {string} css - Custom CSS text.
  */
 export function applyCustomCSS(css) {
   try {
-    if (!css || !css.trim()) {
+    const safeCss = sanitizeCSS(css);
+    if (!safeCss) {
       removeCustomCSS();
       return;
     }
@@ -22,7 +25,7 @@ export function applyCustomCSS(css) {
       styleEl.id = CUSTOM_STYLE_ID;
       (document.head || document.documentElement).appendChild(styleEl);
     }
-    styleEl.textContent = css;
+    styleEl.textContent = safeCss;
   } catch (err) {
     console.warn('[DarkModeJutsu] Failed to inject custom CSS:', err);
   }
@@ -37,7 +40,7 @@ export function removeCustomCSS() {
     if (styleEl) {
       styleEl.remove();
     }
-  } catch (err) {
+  } catch {
     // swallow
   }
 }

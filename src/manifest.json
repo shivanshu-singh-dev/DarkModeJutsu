@@ -3,7 +3,12 @@
   "version": "1.0.0",
   "description": "Multiple dark mode engines & themes for every website",
   "manifest_version": 3,
-  "permissions": ["storage", "activeTab", "scripting", "contextMenus", "alarms"],
+  "permissions": [
+    "storage",
+    "activeTab",
+    "contextMenus",
+    "alarms"
+  ],
   "options_ui": {
     "page": "options/options.html",
     "open_in_tab": true
@@ -23,8 +28,12 @@
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["content/index.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content/index.js"
+      ],
       "run_at": "document_start"
     }
   ],

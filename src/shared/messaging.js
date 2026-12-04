@@ -33,8 +33,38 @@ export async function sendToTab(tabId, message) {
 }
 
 /**
+ * Verifies that an incoming runtime message originates from this extension.
+ * Optionally enforces that the sender is a privileged extension page (Popup/Options)
+ * rather than a web page content script tab.
+ *
+ * @param {object|null|undefined} sender - Chrome MessageSender.
+ * @param {string} [runtimeId] - Expected chrome.runtime.id.
+ * @param {boolean} [requireExtensionPage=false] - Reject messages from content script tabs.
+ * @returns {boolean}
+ */
+export function isAuthorizedSender(
+  sender,
+  runtimeId = (typeof chrome !== 'undefined' && chrome.runtime ? chrome.runtime.id : ''),
+  requireExtensionPage = false
+) {
+  if (!sender || typeof sender !== 'object') return false;
+  if (runtimeId && sender.id !== runtimeId) return false;
+
+  if (requireExtensionPage) {
+    // Content scripts always have sender.tab; Popup / Options pages do not (or have extension URL)
+    if (sender.tab) return false;
+    if (runtimeId && typeof sender.url === 'string' && !sender.url.startsWith(`chrome-extension://${runtimeId}/`)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
  * Register a message listener that can return a synchronous value or a Promise
- * as the response. The handler receives (message, sender).
+ * as the response. Validates `sender.id === chrome.runtime.id` before dispatching.
+ * The handler receives (message, sender).
  *
  * @param {function(object, object): (*|Promise<*>)} handler — Called for every
  *   incoming message. Return a value or a Promise to send a response.
@@ -47,6 +77,10 @@ export function onMessage(handler) {
    */
   const listener = (message, sender, sendResponse) => {
     try {
+      if (!isAuthorizedSender(sender)) {
+        return false;
+      }
+
       const result = handler(message, sender);
 
       // If the handler returns a Promise, wait for it and then respond

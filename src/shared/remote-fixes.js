@@ -6,11 +6,13 @@
 
 import { sanitizeCSS } from '../content/utils/css-sanitizer.js';
 import { getSettings } from './storage.js';
+import { isValidHostname } from './settings-schema.js';
 
 const STORAGE_KEY = 'remoteSiteFixes';
 const SYNC_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const MAX_REMOTE_FIXES_BYTES = 2 * 1024 * 1024; // 2 MB safety cap
 
-// Community CDN endpoint (fallback to jsDelivr mirror)
+// Community CDN endpoint (HTTPS only)
 const COMMUNITY_FIXES_URL = 'https://cdn.jsdelivr.net/gh/darkreader/darkreader@master/src/config/dark-sites.config';
 
 /**
@@ -76,6 +78,10 @@ export async function syncRemoteFixes({ force = false } = {}) {
       };
     }
 
+    if (!COMMUNITY_FIXES_URL.startsWith('https://')) {
+      throw new Error('Insecure remote fixes URL rejected');
+    }
+
     // Attempt fetch from remote CDN with a 5-second timeout
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 5000);
@@ -90,12 +96,21 @@ export async function syncRemoteFixes({ force = false } = {}) {
       throw new Error(`HTTP error ${response.status}`);
     }
 
+    const contentLength = Number(response.headers?.get?.('content-length') || 0);
+    if (contentLength > MAX_REMOTE_FIXES_BYTES) {
+      throw new Error('Remote fixes payload exceeds size limit');
+    }
+
     const text = await response.text();
+    if (text.length > MAX_REMOTE_FIXES_BYTES) {
+      throw new Error('Remote fixes payload exceeds size limit');
+    }
     const parsedFixes = parseCommunityConfig(text);
 
-    // Sanitize every CSS rule
+    // Sanitize every CSS rule & validate domain keys
     const sanitizedFixes = {};
     for (const [domain, rawCss] of Object.entries(parsedFixes)) {
+      if (!isValidHostname(domain)) continue;
       sanitizedFixes[domain] = sanitizeCSS(rawCss);
     }
 

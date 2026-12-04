@@ -50,6 +50,7 @@ import {
   matchesShortcut,
   findDuplicateShortcut
 } from '../src/shared/shortcuts.js';
+import { isAuthorizedSender } from '../src/shared/messaging.js';
 
 let passed = 0;
 let failed = 0;
@@ -793,6 +794,41 @@ testSection('High-Contrast AAA, Reader Typography, Site Search & Schema Validati
   const exported = buildExportPayload(DEFAULTS);
   const roundTrip = validateAndSanitizeSettings(exported);
   assert(exported._exportVersion === 1 && roundTrip.valid === true, 'Export snapshot round-trips cleanly through schema validator');
+});
+
+// ── 11. Security Audit & Hardening Regressions ────────────────────────────────
+testSection('Security Audit & Hardening Regressions', () => {
+  // 1. Comment-split bypasses
+  const commentExpr = 'div { width: exp/*bypass*/ression(alert(1)); }';
+  assert(isSafeCSS(commentExpr) === false, 'Detects comment-split expression()');
+  assert(isSafeCSS(commentExpr) === false, 'Repeated isSafeCSS() call remains deterministic (no RegExp lastIndex leak)');
+  assert(!sanitizeCSS(commentExpr).includes('expression'), 'Sanitizes comment-split expression()');
+
+  const commentImport = '@im/*hide*/port "https://evil.com/steal.css"; body { color: #fff; }';
+  assert(isSafeCSS(commentImport) === false, 'Detects comment-split @import');
+  const cleanedCommentImport = sanitizeCSS(commentImport);
+  assert(!cleanedCommentImport.includes('@import') && cleanedCommentImport.includes('color: #fff'), 'Strips comment-split @import while preserving safe CSS');
+
+  // 2. Hex escape obfuscation
+  const hexEscape = 'a { background: \\6a avascript:alert(1); }';
+  assert(isSafeCSS(hexEscape) === false, 'Detects CSS hex escape obfuscation');
+  assert(!sanitizeCSS(hexEscape).includes('javascript'), 'Neutralizes hex-escaped javascript: URI');
+
+  // 3. Non-raster data URIs vs safe raster data URIs
+  assert(isSafeCSS('div { background: url(data:image/svg+xml,<svg onload=alert(1)>); }') === false, 'Blocks data:image/svg+xml in url()');
+  assert(isSafeCSS('div { background: url(data:text/html,<script>1</script>); }') === false, 'Blocks data:text/html in url()');
+  assert(isSafeCSS('div { background: url(data:image/png;base64,iVBORw0KGgo=); }') === true, 'Allows safe raster data:image/png in url()');
+
+  // 4. Message sender authorization
+  const extId = 'abcdefghijklmnopqrstuvwxyzabcdef';
+  assert(isAuthorizedSender(null, extId) === false, 'Rejects null sender');
+  assert(isAuthorizedSender({ id: 'evil-extension-id' }, extId) === false, 'Rejects foreign extension sender ID');
+  assert(isAuthorizedSender({ id: extId, tab: { id: 1 } }, extId, false) === true, 'Allows own content script sender for general messages');
+  assert(isAuthorizedSender({ id: extId, tab: { id: 1 } }, extId, true) === false, 'Blocks content script sender from privileged extension-only messages');
+  assert(
+    isAuthorizedSender({ id: extId, url: `chrome-extension://${extId}/options/options.html` }, extId, true) === true,
+    'Allows verified extension page sender for privileged messages'
+  );
 });
 
 // ── Summary ────────────────────────────────────────────────────────────────────

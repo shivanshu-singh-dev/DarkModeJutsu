@@ -5,6 +5,12 @@
 
 import { DEFAULTS } from './constants.js';
 
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isSafeKey(key) {
+  return typeof key === 'string' && key.length > 0 && !FORBIDDEN_KEYS.has(key);
+}
+
 /**
  * Retrieve the full settings object, merged with DEFAULTS for any missing keys.
  * @returns {Promise<object>} Complete settings object.
@@ -64,6 +70,7 @@ export async function getSiteOverride(hostname) {
  */
 export async function setSiteOverride(hostname, override) {
   try {
+    if (!isSafeKey(hostname)) return;
     const settings = await getSettings();
     const siteOverrides = { ...settings.siteOverrides, [hostname]: override };
     await saveSettings({ siteOverrides });
@@ -111,6 +118,7 @@ export async function getCustomTheme(themeKey) {
  */
 export async function saveCustomTheme(themeKey, themeData) {
   try {
+    if (!isSafeKey(themeKey)) return;
     const settings = await getSettings();
     const customThemes = { ...(settings.customThemes || {}), [themeKey]: themeData };
     await saveSettings({ customThemes });
@@ -142,6 +150,7 @@ export async function getCustomCss(hostname) {
  */
 export async function saveCustomCss(hostname, css) {
   try {
+    if (!isSafeKey(hostname)) return;
     const settings = await getSettings();
     const customCss = { ...(settings.customCss || {}), [hostname]: css };
     await saveSettings({ customCss });

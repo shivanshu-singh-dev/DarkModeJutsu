@@ -19,6 +19,7 @@ import {
   filterSiteOverrides,
   isValidHostname
 } from '../shared/settings-schema.js';
+import { sanitizeCSS } from '../content/utils/css-sanitizer.js';
 
 let currentSettings = { ...DEFAULTS };
 
@@ -433,11 +434,13 @@ cssHost.addEventListener('change', async () => {
 
 btnSaveCustomCss.addEventListener('click', async () => {
   const host = cssHost.value.trim().toLowerCase();
-  if (!host) {
-    alert('Please specify the domain for this custom CSS rule.');
+  if (!isValidHostname(host)) {
+    alert('Please specify a valid domain for this custom CSS rule.');
     return;
   }
-  await saveCustomCss(host, cssEditor.value);
+  const safeCss = sanitizeCSS(cssEditor.value);
+  cssEditor.value = safeCss;
+  await saveCustomCss(host, safeCss);
   alert(`Custom CSS saved for ${host}!`);
 });
 

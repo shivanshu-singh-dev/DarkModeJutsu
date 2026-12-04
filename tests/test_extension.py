@@ -19,6 +19,7 @@ def test_manifest_exists_and_is_v3():
     assert "storage" in data.get("permissions", [])
     assert "alarms" in data.get("permissions", [])
     assert "contextMenus" in data.get("permissions", [])
+    assert "scripting" not in data.get("permissions", []), "Unused 'scripting' permission must be omitted for least-privilege"
 
 def test_icons_exist():
     with open(MANIFEST_FILE, "r", encoding="utf-8") as f:

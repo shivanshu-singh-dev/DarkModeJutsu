@@ -7,7 +7,7 @@
  * @module background/service-worker
  */
 
-import { MESSAGES, DEFAULTS, ENGINES } from '../shared/constants.js';
+import { MESSAGES, DEFAULTS, ENGINES, THEMES } from '../shared/constants.js';
 import {
   getSettings,
   saveSettings,
@@ -17,7 +17,11 @@ import {
   onSettingsChanged,
 } from '../shared/storage.js';
 import { syncRemoteFixes } from '../shared/remote-fixes.js';
-import { onMessage } from '../shared/messaging.js';
+import { onMessage, isAuthorizedSender } from '../shared/messaging.js';
+import { validateAndSanitizeSettings, isValidHostname } from '../shared/settings-schema.js';
+
+const VALID_ENGINE_SET = new Set(Object.values(ENGINES));
+const VALID_THEME_SET = new Set(Object.values(THEMES));
 
 /* ------------------------------------------------------------------ */
 /*  Badge helpers                                                      */
@@ -145,7 +149,8 @@ async function checkSchedule() {
 /*  Message handler                                                    */
 /* ------------------------------------------------------------------ */
 
-onMessage(async (message, _sender) => {
+onMessage(async (message, sender) => {
+  if (!message || typeof message !== 'object') return null;
   const { type, data } = message;
 
   switch (type) {
@@ -156,10 +161,17 @@ onMessage(async (message, _sender) => {
       return settings;
     }
 
-    /* ---- SET_STATE ---- */
+    /* ---- SET_STATE (Extension UI only) ---- */
     case MESSAGES.SET_STATE: {
+      if (!isAuthorizedSender(sender, chrome.runtime.id, true)) {
+        return { error: 'Unauthorized sender' };
+      }
+      const validation = validateAndSanitizeSettings(data);
+      if (!validation.valid || !validation.sanitized) {
+        return { error: 'Invalid settings payload' };
+      }
       const current = await getSettings();
-      const merged = { ...current, ...data };
+      const merged = { ...current, ...validation.sanitized };
       await saveSettings(merged);
       await updateBadge(merged.enabled);
       await broadcastToAllTabs(merged);
@@ -182,6 +194,9 @@ onMessage(async (message, _sender) => {
 
     /* ---- SET_ENGINE ---- */
     case MESSAGES.SET_ENGINE: {
+      if (!data || !VALID_ENGINE_SET.has(data.engine)) {
+        return { error: 'Invalid engine' };
+      }
       const settings = await getSettings();
       settings.engine = data.engine;
       await saveSettings(settings);
@@ -191,6 +206,9 @@ onMessage(async (message, _sender) => {
 
     /* ---- SET_THEME ---- */
     case MESSAGES.SET_THEME: {
+      if (!data || !VALID_THEME_SET.has(data.theme)) {
+        return { error: 'Invalid theme' };
+      }
       const settings = await getSettings();
       settings.theme = data.theme;
       await saveSettings(settings);
@@ -200,8 +218,19 @@ onMessage(async (message, _sender) => {
 
     /* ---- SET_SITE_OVERRIDE ---- */
     case MESSAGES.SET_SITE_OVERRIDE: {
-      const { hostname, override } = data;
-      await setSiteOverride(hostname, override);
+      const hostname = data?.hostname;
+      const override = data?.override;
+      if (!isValidHostname(hostname) || !override || typeof override !== 'object') {
+        return { error: 'Invalid site override' };
+      }
+      const cleanOverride = { enabled: override.enabled !== false };
+      if (override.engine && VALID_ENGINE_SET.has(override.engine)) {
+        cleanOverride.engine = override.engine;
+      }
+      if (override.theme && VALID_THEME_SET.has(override.theme)) {
+        cleanOverride.theme = override.theme;
+      }
+      await setSiteOverride(hostname.trim().toLowerCase(), cleanOverride);
       const settings = await getSettings();
 
       const tab = await getActiveTab();
@@ -220,9 +249,15 @@ onMessage(async (message, _sender) => {
       return { readerMode: false };
     }
 
-    /* ---- SAVE_CUSTOM_THEME ---- */
+    /* ---- SAVE_CUSTOM_THEME (Extension UI only) ---- */
     case MESSAGES.SAVE_CUSTOM_THEME: {
-      const { themeKey, themeData } = data;
+      if (!isAuthorizedSender(sender, chrome.runtime.id, true)) {
+        return { error: 'Unauthorized sender' };
+      }
+      const { themeKey, themeData } = data || {};
+      if (!themeKey || typeof themeKey !== 'string' || !themeData || typeof themeData !== 'object') {
+        return { error: 'Invalid custom theme' };
+      }
       await saveCustomTheme(themeKey, themeData);
       const settings = await getSettings();
       await broadcastToAllTabs(settings);
@@ -231,16 +266,21 @@ onMessage(async (message, _sender) => {
 
     /* ---- REPORT_BROKEN_SITE ---- */
     case MESSAGES.REPORT_BROKEN_SITE: {
-      const { hostname, details } = data;
+      const hostname = data?.hostname;
+      if (!isValidHostname(hostname)) return { success: false };
+      const details = typeof data?.details === 'string' ? data.details.slice(0, 500) : '';
       const settings = await getSettings();
       const reports = settings.brokenSiteReports || [];
-      reports.push({ hostname, details, timestamp: Date.now() });
+      reports.push({ hostname: hostname.trim().toLowerCase(), details, timestamp: Date.now() });
       await saveSettings({ brokenSiteReports: reports.slice(-20) });
       return { success: true };
     }
 
-    /* ---- SYNC_SITE_FIXES ---- */
+    /* ---- SYNC_SITE_FIXES (Extension UI only) ---- */
     case MESSAGES.SYNC_SITE_FIXES: {
+      if (!isAuthorizedSender(sender, chrome.runtime.id, true)) {
+        return { success: false, message: 'Unauthorized sender' };
+      }
       const result = await syncRemoteFixes({ force: !!data?.force });
       return result;
     }
