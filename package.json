@@ -2,11 +2,13 @@
   "name": "dark-mode-jutsu",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite build --watch --mode development",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node tests/test-suite.js"
   },
   "devDependencies": {
     "vite": "^6.0.0",

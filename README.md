@@ -79,7 +79,7 @@ Advanced Manifest V3 Chrome extension providing multiple dark mode rendering eng
 
 ### Core Unit Test Suite
 ```bash
-node tests/test-suite.js
+npm test
 ```
 Runs 231 assertions validating color math, WCAG luminance and AAA contrast calculations, element classification, engine registration, theme presets, Reading Mode typography, CSS sanitization and bypass resistance, message origin validation, constructable stylesheet adoption, PDF viewer canvas shader recoloring, keyboard shortcut parsing, LRU style caching, read-then-write batching, virtual viewport batching, settings schema validation, error boundaries, and performance budgets.
 
@@ -87,4 +87,29 @@ Runs 231 assertions validating color math, WCAG luminance and AAA contrast calcu
 ```bash
 .\.venv\Scripts\pytest.exe tests/test_extension.py
 ```
-Validates Manifest V3 specifications, permissions, icon assets, service workers, and UI HTML entry points.
+Validates Manifest V3 specifications, permissions, Chrome Web Store compliance, icon assets, service workers, and UI HTML entry points.
+
+---
+
+## Architecture Summary
+
+```text
+src/
+├── background/       Service worker, alarms, context menus, and state broadcasting
+├── content/
+│   ├── engines/      CSS Filter, Smart Inversion, CSS Injection, Element-Level, Hybrid
+│   ├── handlers/     Media, Forms, Iframes, Canvas/WebGL, SVG, Shadow DOM, PDF, Print, Reader Mode
+│   ├── observers/    Frame-budgeted MutationObserver wrapper
+│   ├── themes/       8 built-in palettes + WCAG AAA High-Contrast synthesis
+│   └── utils/        Color math, classifier, LRU style cache, read-write batcher, CSS sanitizer
+├── options/          Full-page settings studio, site rules search, shortcut key recorder, JSON backup
+├── popup/            Quick toggle, engine/theme switcher, contrast/brightness, accessibility toggles
+└── shared/           Constants, storage wrappers, messaging guards, shortcuts, schema validation
+```
+
+---
+
+## Privacy and License
+
+- **Privacy**: DarkModeJutsu runs 100% locally with zero analytics or tracking. See [PRIVACY.md](PRIVACY.md) for full details.
+- **License**: Released under the [MIT License](LICENSE).

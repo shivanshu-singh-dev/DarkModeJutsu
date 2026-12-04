@@ -44,3 +44,28 @@ def test_service_worker_entry_exists():
     assert sw_rel, "Background service worker must be specified"
     sw_path = DIST_DIR / sw_rel
     assert sw_path.exists(), f"Service worker file {sw_path} must exist"
+
+def test_privacy_and_license_exist():
+    privacy = PROJECT_ROOT / "PRIVACY.md"
+    license_file = PROJECT_ROOT / "LICENSE"
+    assert privacy.exists() and privacy.stat().st_size > 100, "PRIVACY.md must exist and be populated"
+    assert license_file.exists() and "MIT License" in license_file.read_text(encoding="utf-8"), "MIT LICENSE must exist"
+
+def test_cws_manifest_compliance():
+    with open(MANIFEST_FILE, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    desc = data.get("description", "")
+    assert 0 < len(desc) <= 132, f"Chrome Web Store description must be <= 132 chars (got {len(desc)})"
+
+    allowed_perms = {"storage", "activeTab", "contextMenus", "alarms"}
+    perms = set(data.get("permissions", []))
+    assert perms.issubset(allowed_perms), f"Unexpected permissions found: {perms - allowed_perms}"
+    assert "externally_connectable" not in data, "Extension should not expose externally_connectable"
+
+    csp = json.dumps(data.get("content_security_policy", {}))
+    assert "unsafe-eval" not in csp and "unsafe-inline" not in csp, "CSP must not allow unsafe-eval or unsafe-inline"
+
+def test_public_readme_has_no_internal_phase_plans():
+    readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
+    for marker in ["Phase 1", "Phase 2", "Phase 3", "Phase 4", "Phase 5", "Phase 6", "Phase 7", "Phase 8", "advanced-roadmap"]:
+        assert marker not in readme, f"Public README must not contain internal marker: {marker}"
