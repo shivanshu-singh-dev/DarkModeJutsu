@@ -97,10 +97,23 @@ export function applyHighContrastTheme(baseTheme) {
  * @param {boolean} [highContrast=false] - Whether to apply WCAG AAA 7:1 contrast boost.
  * @returns {Object} The resolved theme object.
  */
+const SAFE_THEME_COLOR = /^(#[0-9a-f]{3,8}|rgba?\([^);{}]{3,40}\))$/i;
+const THEME_COLOR_FIELDS = [
+  'bg', 'surface', 'surfaceHover', 'text', 'textSecondary',
+  'accent', 'border', 'scrollbarTrack', 'scrollbarThumb'
+];
+
 export function getTheme(themeKey, customThemes, highContrast = false) {
   let resolved;
-  if (customThemes && customThemes[themeKey]) {
-    resolved = { ...THEME_PRESETS.midnight, ...customThemes[themeKey] };
+  if (customThemes && customThemes[themeKey] && typeof customThemes[themeKey] === 'object') {
+    const raw = customThemes[themeKey];
+    resolved = { ...THEME_PRESETS.midnight };
+    if (typeof raw.name === 'string') resolved.name = raw.name.slice(0, 48);
+    for (const field of THEME_COLOR_FIELDS) {
+      if (typeof raw[field] === 'string' && SAFE_THEME_COLOR.test(raw[field].trim())) {
+        resolved[field] = raw[field].trim();
+      }
+    }
   } else {
     resolved = THEME_PRESETS[themeKey] || THEME_PRESETS.midnight;
   }
