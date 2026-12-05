@@ -7,6 +7,7 @@
 import { injectThemeStyle, removeThemeStyle } from '../themes/index.js';
 import { injectPrintSafety, removePrintSafety } from '../handlers/print.js';
 import { getSiteFixCSS } from '../handlers/site-fixes.js';
+import { sanitizeCSS } from '../utils/css-sanitizer.js';
 import { injectAdoptedDarkSheet, removeAdoptedDarkSheet } from '../handlers/adopted-stylesheets.js';
 import * as formsHandler from '../handlers/forms.js';
 import * as mediaHandler from '../handlers/media.js';
@@ -74,8 +75,9 @@ export function apply(theme, options = {}) {
     injectAdoptedDarkSheet(document, theme);
 
     const hostname = location.hostname;
-    const curatedCSS = getSiteFixCSS(hostname, options.remoteFixes);
-    const cssToInject = curatedCSS ? curatedCSS : generateGenericDarkCSS(theme);
+    const curatedCSS = options.remoteFixCss || getSiteFixCSS(hostname, options.remoteFixes);
+    const rawCss = curatedCSS ? curatedCSS : generateGenericDarkCSS(theme);
+    const cssToInject = sanitizeCSS(rawCss);
 
     let styleEl = document.getElementById(INJECTION_STYLE_ID);
     if (!styleEl) {

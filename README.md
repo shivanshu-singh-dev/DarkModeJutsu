@@ -44,9 +44,9 @@ Advanced Manifest V3 Chrome extension providing multiple dark mode rendering eng
 - **Performance & Layout Thrash Prevention**: Capped 500-entry O(1) LRU style cache (`StyleCache`) by class/tag signature, read-then-write DOM style batching, `IntersectionObserver` virtual viewport prioritization, and 16ms frame-budgeted mutation batching for large 10,000+ node web applications.
 
 ### Security Architecture
-- **Minimal Permissions**: Manifest V3 declares only `storage`, `activeTab`, `contextMenus`, and `alarms`, with zero remote executable code evaluation.
-- **Hardened CSS Sanitizer**: Strips CSS comments, hex escape obfuscation, `@import`, `@charset`, `expression()`, `javascript:`/`vbscript:` protocols, and external or scriptable `url()` calls across custom CSS and community site fixes.
-- **Message Origin & Payload Validation**: Runtime listeners verify `sender.id === chrome.runtime.id`, restrict privileged state mutations to extension UI pages, and guard storage writes against prototype pollution.
+- **Minimal Permissions & Opt-In Sync**: Manifest V3 declares only `storage`, `activeTab`, `contextMenus`, and `alarms`, with `https://cdn.jsdelivr.net/*` requested solely via `optional_host_permissions` if you opt in to community site fix synchronization.
+- **Parser-Based CSS Sanitizer**: Normalizes CSS escapes, strips comments, and parses `url()`, `image-set()`, `-webkit-image-set()`, `@import`, `@charset`, `expression()`, and `javascript:`/`vbscript:` protocols before storage and before stylesheet injection.
+- **Content-Script Isolation & Action Authorization**: `chrome.storage.local` is restricted to `TRUSTED_CONTEXTS`; content scripts receive only domain-scoped configuration for their active tab, reject synthetic (`isTrusted: false`) keyboard events, and service-worker handlers enforce action-level sender origin checks.
 
 ---
 
@@ -81,7 +81,7 @@ Advanced Manifest V3 Chrome extension providing multiple dark mode rendering eng
 ```bash
 npm test
 ```
-Runs 231 assertions validating color math, WCAG luminance and AAA contrast calculations, element classification, engine registration, theme presets, Reading Mode typography, CSS sanitization and bypass resistance, message origin validation, constructable stylesheet adoption, PDF viewer canvas shader recoloring, keyboard shortcut parsing, LRU style caching, read-then-write batching, virtual viewport batching, settings schema validation, error boundaries, and performance budgets.
+Runs 261 assertions validating color math, WCAG luminance and AAA contrast calculations, element classification, engine registration, theme presets, Reading Mode typography and root DOM sanitization, parser-based CSS sanitization (`url()`, `image-set()`, escapes, comments), action-level message authorization, synthetic keyboard event rejection, Dark Reader rule parsing and wildcard matching, constructable stylesheet adoption, PDF viewer canvas shader recoloring, keyboard shortcut parsing, LRU style caching, read-then-write batching, virtual viewport batching, settings schema validation, error boundaries, and performance budgets.
 
 ### Manifest and Bundle Verification
 ```bash
@@ -109,7 +109,9 @@ src/
 
 ---
 
-## Privacy and License
+## Privacy, Security, and License
 
-- **Privacy**: DarkModeJutsu runs 100% locally with zero analytics or tracking. See [PRIVACY.md](PRIVACY.md) for full details.
+- **Privacy**: Local-first rendering with optional opt-in CDN rule sync. See [PRIVACY.md](PRIVACY.md) for full details.
+- **Security**: Private vulnerability reporting instructions and supported versions are documented in [SECURITY.md](SECURITY.md).
+- **Third-Party Notices**: Upstream attributions are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - **License**: Released under the [MIT License](LICENSE).

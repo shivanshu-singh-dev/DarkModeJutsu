@@ -41,6 +41,45 @@ export function isValidHostname(host) {
 }
 
 /**
+ * Validates exact hostnames (`example.com`) as well as leading-wildcard
+ * domain patterns (`*.example.com`, `*.abc.net.au`).
+ *
+ * @param {string} pattern
+ * @returns {boolean}
+ */
+export function isValidDomainPattern(pattern) {
+  if (typeof pattern !== 'string') return false;
+  const normalized = pattern.trim().toLowerCase();
+  if (!normalized || normalized.length > 255) return false;
+  if (FORBIDDEN_KEYS.has(normalized)) return false;
+  if (normalized.startsWith('*.')) {
+    const rest = normalized.slice(2);
+    return rest.includes('.') && HOSTNAME_PATTERN.test(rest);
+  }
+  return HOSTNAME_PATTERN.test(normalized);
+}
+
+/**
+ * Matches a concrete page hostname against an exact domain or `*.domain` wildcard pattern.
+ *
+ * @param {string} hostname
+ * @param {string} pattern
+ * @returns {boolean}
+ */
+export function matchesDomainPattern(hostname, pattern) {
+  if (!hostname || !pattern) return false;
+  const cleanHost = hostname.replace(/^www\./, '').toLowerCase();
+  const cleanPattern = pattern.trim().toLowerCase().replace(/^www\./, '');
+  if (!cleanHost || !cleanPattern) return false;
+
+  if (cleanPattern.startsWith('*.')) {
+    const base = cleanPattern.slice(2);
+    return cleanHost === base || cleanHost.endsWith('.' + base);
+  }
+  return cleanHost === cleanPattern || cleanHost.endsWith('.' + cleanPattern);
+}
+
+/**
  * Validates and sanitizes an imported JSON configuration object against the
  * DarkModeJutsu schema, guarding against prototype pollution and malformed fields.
  *

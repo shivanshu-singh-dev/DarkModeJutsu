@@ -1,0 +1,44 @@
+name: DarkModeJutsu CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Run dependency security audit
+        run: npm audit --audit-level=moderate
+
+      - name: Build production extension bundle
+        run: npm run build
+
+      - name: Run unit test suite
+        run: npm test
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python test dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run Manifest V3 and compliance verification
+        run: python -m pytest tests/test_extension.py

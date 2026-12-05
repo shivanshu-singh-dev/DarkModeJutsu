@@ -4,6 +4,8 @@
  * Used by the CSS Injection Engine and Hybrid Engine for pixel-perfect site rendering.
  */
 
+import { matchesDomainPattern } from '../../shared/settings-schema.js';
+
 export const SITE_FIXES = {
   'google.com': `
     body, #viewport, #main, .g, .MjjYud, .tF2Cxc {
@@ -170,12 +172,11 @@ export const SITE_FIXES = {
  */
 export function getSiteFixCSS(hostname, remoteFixes = null) {
   if (!hostname) return null;
-  const cleanHost = hostname.replace(/^www\./, '').toLowerCase();
 
   // 1. Check remote fixes cache first
   if (remoteFixes && typeof remoteFixes === 'object') {
     for (const [domain, css] of Object.entries(remoteFixes)) {
-      if (cleanHost === domain || cleanHost.endsWith('.' + domain)) {
+      if (typeof css === 'string' && matchesDomainPattern(hostname, domain)) {
         return css;
       }
     }
@@ -183,7 +184,7 @@ export function getSiteFixCSS(hostname, remoteFixes = null) {
 
   // 2. Fall back to bundled fixes
   for (const [domain, css] of Object.entries(SITE_FIXES)) {
-    if (cleanHost === domain || cleanHost.endsWith('.' + domain)) {
+    if (matchesDomainPattern(hostname, domain)) {
       return css;
     }
   }

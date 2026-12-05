@@ -3,7 +3,7 @@
  */
 
 import { getSettings, saveSettings, setSiteOverride, removeSiteOverride, saveCustomTheme, getCustomCss, saveCustomCss } from '../shared/storage.js';
-import { getRemoteFixesCache } from '../shared/remote-fixes.js';
+import { getRemoteFixesCache, requestCdnHostPermission } from '../shared/remote-fixes.js';
 import { MESSAGES, DEFAULTS } from '../shared/constants.js';
 import {
   SHORTCUT_ACTIONS,
@@ -162,7 +162,7 @@ async function loadAllSettings() {
     defaultHighContrast.checked = !!currentSettings.highContrast;
   }
   if (autoSyncCommunityFixes) {
-    autoSyncCommunityFixes.checked = currentSettings.autoSyncCommunityFixes !== false;
+    autoSyncCommunityFixes.checked = Boolean(currentSettings.autoSyncCommunityFixes);
   }
   if (currentSettings.readerSettings) {
     const r = currentSettings.readerSettings;
@@ -258,6 +258,14 @@ if (readerMaxWidth) {
 
 if (autoSyncCommunityFixes) {
   autoSyncCommunityFixes.addEventListener('change', async () => {
+    if (autoSyncCommunityFixes.checked) {
+      const granted = await requestCdnHostPermission();
+      if (!granted) {
+        autoSyncCommunityFixes.checked = false;
+        alert('Permission for cdn.jsdelivr.net was not granted. Community sync remains disabled.');
+        return;
+      }
+    }
     await saveSettings({ autoSyncCommunityFixes: autoSyncCommunityFixes.checked });
   });
 }
@@ -283,6 +291,11 @@ if (btnSyncFixesNow) {
     btnSyncFixesNow.disabled = true;
     btnSyncFixesNow.textContent = 'Syncing...';
     try {
+      const granted = await requestCdnHostPermission();
+      if (!granted) {
+        alert('Permission for cdn.jsdelivr.net is required to download community site fixes.');
+        return;
+      }
       const res = await chrome.runtime.sendMessage({
         type: MESSAGES.SYNC_SITE_FIXES,
         data: { force: true }

@@ -12,7 +12,7 @@ import { ViewportBatchProcessor } from '../src/content/utils/viewport-batcher.js
 import { processElementBatch } from '../src/content/utils/batch-styler.js';
 import { THEME_PRESETS } from '../src/content/themes/presets.js';
 import { getTheme, getThemeCSS, getScrollbarCSS, WCAG_AAA_RATIO } from '../src/content/themes/index.js';
-import { resolveReaderSettings, generateReaderCSS } from '../src/content/handlers/reader-mode.js';
+import { resolveReaderSettings, generateReaderCSS, sanitizeReaderElement } from '../src/content/handlers/reader-mode.js';
 import { getSiteFixCSS } from '../src/content/handlers/site-fixes.js';
 import { sanitizeCSS, isSafeCSS } from '../src/content/utils/css-sanitizer.js';
 import {
@@ -33,13 +33,16 @@ import {
 } from '../src/content/handlers/pdf-viewer.js';
 import { ErrorBoundary } from '../src/content/utils/error-boundary.js';
 import { PerformanceBudget } from '../src/content/utils/performance.js';
-import { ENGINES, THEMES, ELEMENT_TYPES, DEFAULTS, READER_FONTS } from '../src/shared/constants.js';
+import { ENGINES, THEMES, ELEMENT_TYPES, DEFAULTS, READER_FONTS, MESSAGES } from '../src/shared/constants.js';
 import {
   validateAndSanitizeSettings,
   buildExportPayload,
   filterSiteOverrides,
-  isValidHostname
+  isValidHostname,
+  isValidDomainPattern,
+  matchesDomainPattern
 } from '../src/shared/settings-schema.js';
+import { parseCommunityConfig, syncRemoteFixes } from '../src/shared/remote-fixes.js';
 import {
   SHORTCUT_ACTIONS,
   CHROME_SHORTCUTS_URL,
@@ -50,7 +53,7 @@ import {
   matchesShortcut,
   findDuplicateShortcut
 } from '../src/shared/shortcuts.js';
-import { isAuthorizedSender } from '../src/shared/messaging.js';
+import { isAuthorizedSender, authorizeServiceWorkerAction } from '../src/shared/messaging.js';
 
 let passed = 0;
 let failed = 0;
@@ -829,15 +832,166 @@ testSection('Security Audit & Hardening Regressions', () => {
     isAuthorizedSender({ id: extId, url: `chrome-extension://${extId}/options/options.html` }, extId, true) === true,
     'Allows verified extension page sender for privileged messages'
   );
+  assert(
+    isAuthorizedSender({ id: extId }, extId, true) === false,
+    'Rejects privileged sender with missing sender.url'
+  );
+
+  // 5. image-set() & CSS escape bypasses
+  assert(isSafeCSS('body { background-image: image-set("https://evil.example/track.png" 1x); }') === false, 'Rejects image-set() bare quoted external URL');
+  assert(isSafeCSS('body { background-image: image-set(url("https://evil.example/track.png") 1x); }') === false, 'Rejects image-set(url(...)) external URL');
+  assert(isSafeCSS('body { background-image: -webkit-image-set("https://evil.example/track.png" 2x); }') === false, 'Rejects -webkit-image-set() external URL');
+  assert(
+    !sanitizeCSS('body { background-image: image-set("https://evil.example/x.png" 1x); color: #fff; }').includes('evil.example'),
+    'Strips unsafe image-set() while preserving safe CSS'
+  );
+  assert(
+    isSafeCSS('body { background-image: image-set("data:image/png;base64,iVBORw0KGgo=" 1x); }') === true,
+    'Allows safe raster data URI inside image-set()'
+  );
+  assert(isSafeCSS('\\40 import "https://evil.example/x.css";') === false, 'Rejects hex-escaped @import');
+  assert(isSafeCSS('div { width: exp\\72 ession(alert(1)); }') === false, 'Rejects hex-escaped expression()');
+
+  // 6. Synthetic keyboard event rejection
+  const syntheticShortcutEvent = {
+    key: 'r',
+    code: 'KeyR',
+    altKey: true,
+    shiftKey: true,
+    isTrusted: false,
+    target: { tagName: 'BODY', isContentEditable: false }
+  };
+  assert(matchesShortcut(syntheticShortcutEvent, 'Alt+Shift+R') === false, 'Rejects untrusted synthetic KeyboardEvent');
+
+  // 7. Action-level service-worker authorization
+  const tabSender = { id: extId, tab: { id: 42, url: 'https://example.com/page' } };
+  const uiSender = { id: extId, url: `chrome-extension://${extId}/popup/popup.html` };
+
+  assert(authorizeServiceWorkerAction(MESSAGES.GET_STATE, tabSender, {}, extId).authorized === false, 'Blocks GET_STATE from content script tab');
+  assert(authorizeServiceWorkerAction(MESSAGES.SET_STATE, tabSender, {}, extId).authorized === false, 'Blocks SET_STATE from content script tab');
+  assert(authorizeServiceWorkerAction(MESSAGES.TOGGLE, tabSender, {}, extId).authorized === false, 'Blocks TOGGLE from content script tab');
+  assert(authorizeServiceWorkerAction(MESSAGES.SAVE_CUSTOM_THEME, tabSender, {}, extId).authorized === false, 'Blocks SAVE_CUSTOM_THEME from content script tab');
+  assert(authorizeServiceWorkerAction(MESSAGES.SYNC_SITE_FIXES, tabSender, {}, extId).authorized === false, 'Blocks SYNC_SITE_FIXES from content script tab');
+  assert(authorizeServiceWorkerAction(MESSAGES.GET_TAB_CONFIG, tabSender, {}, extId).authorized === true, 'Allows GET_TAB_CONFIG from content script tab');
+  assert(
+    authorizeServiceWorkerAction(MESSAGES.SET_SITE_OVERRIDE, tabSender, { hostname: 'bank.com', override: { enabled: false } }, extId).authorized === false,
+    'Blocks content script from overriding a different domain'
+  );
+  assert(
+    authorizeServiceWorkerAction(MESSAGES.SET_SITE_OVERRIDE, tabSender, { hostname: 'example.com', override: { enabled: false } }, extId).authorized === true,
+    'Allows content script to toggle override for its own tab domain'
+  );
+  assert(authorizeServiceWorkerAction(MESSAGES.SET_STATE, uiSender, {}, extId).authorized === true, 'Allows SET_STATE from verified extension UI');
+
+  // 8. Reader Mode root-node & attribute allowlist sanitization
+  const makeMockNode = (tagName, attrs = {}, children = []) => {
+    const attrMap = { ...attrs };
+    let removed = false;
+    return {
+      tagName,
+      attributes: Object.keys(attrMap).map((name) => ({ name })),
+      getAttribute: (n) => attrMap[n],
+      removeAttribute: (n) => {
+        delete attrMap[n];
+        node.attributes = Object.keys(attrMap).map((name) => ({ name }));
+      },
+      remove: () => { removed = true; },
+      _isRemoved: () => removed,
+      _attrs: attrMap,
+      querySelectorAll: () => children
+    };
+  };
+  const node = makeMockNode('IMG', { src: 'photo.png', onerror: 'alert(1)', srcset: 'evil.png 2x', alt: 'Photo' });
+  const sanitizedImg = sanitizeReaderElement(node);
+  assert(
+    sanitizedImg !== null && !('onerror' in sanitizedImg._attrs) && !('srcset' in sanitizedImg._attrs) && sanitizedImg._attrs.src === 'photo.png',
+    'Sanitizes root element attributes (strips onerror & srcset, keeps safe src)'
+  );
+  const badLink = makeMockNode('A', { href: 'javascript:alert(1)', onclick: 'steal()' });
+  sanitizeReaderElement(badLink);
+  assert(!('href' in badLink._attrs) && !('onclick' in badLink._attrs), 'Strips javascript: href and onclick on root <a>');
+  const scriptNode = makeMockNode('SCRIPT', {});
+  assert(sanitizeReaderElement(scriptNode) === null && scriptNode._isRemoved(), 'Rejects disallowed root <script> element');
+
+  // 9. Dark Reader config parsing, wildcard matching & cache preservation
+  assert(isValidDomainPattern('*.abc.net.au') === true, 'Accepts wildcard domain pattern *.abc.net.au');
+  assert(matchesDomainPattern('news.abc.net.au', '*.abc.net.au') === true, 'Matches subdomain against wildcard pattern');
+  assert(matchesDomainPattern('evil-abc.net.au', '*.abc.net.au') === false, 'Does not false-match suffix-only domain');
+
+  const sampleDarkReaderConfig = `
+*.abc.net.au
+example.com/docs/*
+
+INVERT
+.logo-light
+
+CSS
+body {
+  background: #111 !important;
+}
+
+IGNORE INLINE STYLE
+.ignore-me
+
+================================
+
+broken-only-domain.org
+`;
+  const parsedConfig = parseCommunityConfig(sampleDarkReaderConfig);
+  assert(Boolean(parsedConfig['*.abc.net.au']) && parsedConfig['*.abc.net.au'].includes('.logo-light'), 'Parses wildcard domain and INVERT selector block');
+  assert(Boolean(parsedConfig['example.com']) && parsedConfig['example.com'].includes('background: #111'), 'Parses CSS block cleanly while ignoring IGNORE INLINE STYLE');
+  assert(!('broken-only-domain.org' in parsedConfig), 'Skips blocks with no CSS/INVERT rules');
+  assert(
+    getSiteFixCSS('news.abc.net.au', parsedConfig)?.includes('.logo-light') === true,
+    'getSiteFixCSS resolves wildcard remote fix for subdomain'
+  );
 });
 
-// ── Summary ────────────────────────────────────────────────────────────────────
-console.log('\n========================================');
-console.log(`Results: ${passed} Passed, ${failed} Failed`);
-console.log('========================================\n');
+// ── Async Remote Sync Cache Preservation Test ─────────────────────────────────
+(async () => {
+  const prevChrome = globalThis.chrome;
+  const prevFetch = globalThis.fetch;
 
-if (failed > 0) {
-  process.exit(1);
-} else {
-  console.log('🎉 All core unit tests passed cleanly!\n');
-}
+  const storedCache = {
+    lastSync: 1000,
+    version: 1,
+    fixes: { 'example.com': 'body { background: #111; }' }
+  };
+
+  globalThis.chrome = {
+    permissions: { contains: async () => true },
+    storage: {
+      local: {
+        get: async (key) => (key === 'remoteSiteFixes' ? { remoteSiteFixes: storedCache } : { settings: { autoSyncCommunityFixes: true } }),
+        set: async (obj) => {
+          if (obj.remoteSiteFixes) storedCache.fixes = obj.remoteSiteFixes.fixes;
+        }
+      }
+    }
+  };
+  globalThis.fetch = async () => ({
+    ok: true,
+    headers: { get: () => 'text/plain' },
+    body: null,
+    text: async () => 'empty-invalid-config-without-css'
+  });
+
+  try {
+    const res = await syncRemoteFixes({ force: true });
+    assert(res.success === false, 'Rejects malformed/empty remote configuration update');
+    assert(storedCache.fixes['example.com'] === 'body { background: #111; }', 'Preserves existing valid cache when remote update fails validation');
+  } finally {
+    globalThis.chrome = prevChrome;
+    globalThis.fetch = prevFetch;
+  }
+
+  console.log('\n========================================');
+  console.log(`Results: ${passed} Passed, ${failed} Failed`);
+  console.log('========================================\n');
+
+  if (failed > 0) {
+    process.exit(1);
+  } else {
+    console.log('🎉 All core unit tests passed cleanly!\n');
+  }
+})();

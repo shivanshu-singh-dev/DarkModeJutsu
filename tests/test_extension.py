@@ -48,8 +48,12 @@ def test_service_worker_entry_exists():
 def test_privacy_and_license_exist():
     privacy = PROJECT_ROOT / "PRIVACY.md"
     license_file = PROJECT_ROOT / "LICENSE"
+    security_file = PROJECT_ROOT / "SECURITY.md"
+    notices_file = PROJECT_ROOT / "THIRD_PARTY_NOTICES.md"
     assert privacy.exists() and privacy.stat().st_size > 100, "PRIVACY.md must exist and be populated"
     assert license_file.exists() and "MIT License" in license_file.read_text(encoding="utf-8"), "MIT LICENSE must exist"
+    assert security_file.exists() and security_file.stat().st_size > 100, "SECURITY.md must exist"
+    assert notices_file.exists() and "Dark Reader" in notices_file.read_text(encoding="utf-8"), "THIRD_PARTY_NOTICES.md must exist"
 
 def test_cws_manifest_compliance():
     with open(MANIFEST_FILE, "r", encoding="utf-8") as f:
@@ -60,6 +64,8 @@ def test_cws_manifest_compliance():
     allowed_perms = {"storage", "activeTab", "contextMenus", "alarms"}
     perms = set(data.get("permissions", []))
     assert perms.issubset(allowed_perms), f"Unexpected permissions found: {perms - allowed_perms}"
+    assert "host_permissions" not in data, "Should not declare unconditional host_permissions"
+    assert "https://cdn.jsdelivr.net/*" in data.get("optional_host_permissions", []), "CDN sync must use optional_host_permissions"
     assert "externally_connectable" not in data, "Extension should not expose externally_connectable"
 
     csp = json.dumps(data.get("content_security_policy", {}))

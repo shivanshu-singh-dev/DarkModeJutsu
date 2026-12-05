@@ -193,29 +193,77 @@ export function generateReaderCSS(theme, prefs) {
   `;
 }
 
+const READER_ALLOWED_TAGS = new Set([
+  'P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+  'BLOCKQUOTE', 'UL', 'OL', 'LI', 'IMG', 'PRE', 'CODE',
+  'EM', 'STRONG', 'B', 'I', 'U', 'S', 'A', 'BR',
+  'SPAN', 'DIV', 'FIGURE', 'FIGCAPTION',
+  'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'HR'
+]);
+
+const READER_ALLOWED_ATTRS = new Set([
+  'href', 'src', 'alt', 'title', 'colspan', 'rowspan', 'width', 'height'
+]);
+
+const UNSAFE_READER_URI = /^\s*(?:javascript|vbscript|data\s*:\s*(?:text\/html|image\/svg\+xml))/i;
+
 /**
- * Strips potentially active script/embed nodes and inline event attributes from cloned elements.
- * @param {Element} root
+ * Sanitizes a single element's attributes against an explicit allowlist.
+ * @param {Element} el
  */
-function sanitizeClonedNode(root) {
-  if (!root || !root.querySelectorAll) return;
-  const blocked = root.querySelectorAll('script, iframe, object, embed, style');
-  for (let i = 0; i < blocked.length; i++) {
-    blocked[i].remove();
-  }
-  const all = root.querySelectorAll('*');
-  for (let i = 0; i < all.length; i++) {
-    const el = all[i];
-    if (!el.attributes) continue;
-    for (let j = el.attributes.length - 1; j >= 0; j--) {
-      const attr = el.attributes[j].name.toLowerCase();
-      if (attr.startsWith('on')) {
-        el.removeAttribute(el.attributes[j].name);
-      } else if ((attr === 'href' || attr === 'src') && /^\s*javascript:/i.test(el.getAttribute(attr) || '')) {
-        el.removeAttribute(el.attributes[j].name);
+function sanitizeElementAttributes(el) {
+  if (!el || !el.attributes) return;
+  for (let j = el.attributes.length - 1; j >= 0; j--) {
+    const attrName = el.attributes[j].name;
+    const lowerName = attrName.toLowerCase();
+
+    if (!READER_ALLOWED_ATTRS.has(lowerName)) {
+      el.removeAttribute(attrName);
+      continue;
+    }
+
+    if (lowerName === 'href' || lowerName === 'src') {
+      const val = el.getAttribute(attrName) || '';
+      if (UNSAFE_READER_URI.test(val)) {
+        el.removeAttribute(attrName);
       }
     }
   }
+}
+
+/**
+ * Allowlist-based sanitizer that validates both the root cloned element itself
+ * and every descendant node, stripping disallowed tags, event handlers, and unsafe URIs.
+ *
+ * @param {Element} root
+ * @returns {Element|null} Sanitized root element, or `null` if root tag is disallowed.
+ */
+export function sanitizeReaderElement(root) {
+  if (!root || !root.tagName) return null;
+
+  const rootTag = root.tagName.toUpperCase();
+  if (!READER_ALLOWED_TAGS.has(rootTag)) {
+    if (typeof root.remove === 'function') root.remove();
+    return null;
+  }
+
+  // Sanitize the root element itself first (critical for root-level attributes like <img onerror=...>)
+  sanitizeElementAttributes(root);
+
+  if (typeof root.querySelectorAll === 'function') {
+    const descendants = Array.from(root.querySelectorAll('*'));
+    for (let i = 0; i < descendants.length; i++) {
+      const el = descendants[i];
+      const tag = el.tagName ? el.tagName.toUpperCase() : '';
+      if (!READER_ALLOWED_TAGS.has(tag)) {
+        if (typeof el.remove === 'function') el.remove();
+        continue;
+      }
+      sanitizeElementAttributes(el);
+    }
+  }
+
+  return root;
 }
 
 /**
@@ -280,9 +328,8 @@ export function enable(theme, readerSettings, onSettingsChange) {
     const items = candidate.querySelectorAll('p, h2, h3, h4, blockquote, ul, ol, img, pre');
     if (items.length > 0) {
       items.forEach((item) => {
-        const cloned = item.cloneNode(true);
-        sanitizeClonedNode(cloned);
-        contentClone.appendChild(cloned);
+        const cloned = sanitizeReaderElement(item.cloneNode(true));
+        if (cloned) contentClone.appendChild(cloned);
       });
     } else {
       const p = document.createElement('p');

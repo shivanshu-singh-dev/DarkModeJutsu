@@ -16,12 +16,71 @@ import {
   saveCustomTheme,
   onSettingsChanged,
 } from '../shared/storage.js';
-import { syncRemoteFixes } from '../shared/remote-fixes.js';
-import { onMessage, isAuthorizedSender } from '../shared/messaging.js';
-import { validateAndSanitizeSettings, isValidHostname } from '../shared/settings-schema.js';
+import { syncRemoteFixes, getRemoteFixesCache } from '../shared/remote-fixes.js';
+import { onMessage, authorizeServiceWorkerAction, getSenderHostname } from '../shared/messaging.js';
+import { validateAndSanitizeSettings, isValidHostname, matchesDomainPattern } from '../shared/settings-schema.js';
+import { resolveReaderSettings } from '../content/handlers/reader-mode.js';
 
 const VALID_ENGINE_SET = new Set(Object.values(ENGINES));
 const VALID_THEME_SET = new Set(Object.values(THEMES));
+
+/**
+ * Restricts chrome.storage.local strictly to trusted extension contexts
+ * (service worker, popup, options) so content scripts never have direct storage access.
+ */
+async function enforceTrustedStorageAccess() {
+  try {
+    if (chrome.storage?.local?.setAccessLevel) {
+      await chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+    }
+  } catch (err) {
+    console.warn('[DarkModeJutsu] setAccessLevel failed:', err);
+  }
+}
+
+/**
+ * Extracts a minimal, domain-scoped configuration snapshot for a single tab.
+ * Prevents leaking other websites' overrides, custom CSS, or unrelated settings to content scripts.
+ *
+ * @param {string} hostname
+ * @param {object} settings
+ * @param {object} [remoteCache]
+ * @returns {object}
+ */
+function buildScopedTabConfig(hostname, settings, remoteCache) {
+  const cleanHost = typeof hostname === 'string' ? hostname.trim().toLowerCase() : '';
+  const siteOverride = cleanHost && settings.siteOverrides?.[cleanHost] ? settings.siteOverrides[cleanHost] : null;
+  const effectiveTheme = siteOverride?.theme ?? settings.theme;
+  const effectiveEngine = siteOverride?.engine ?? settings.engine;
+  const effectiveEnabled = siteOverride?.enabled ?? settings.enabled;
+
+  let remoteFixCss = null;
+  if (cleanHost && remoteCache?.fixes && typeof remoteCache.fixes === 'object') {
+    for (const [pattern, css] of Object.entries(remoteCache.fixes)) {
+      if (typeof css === 'string' && matchesDomainPattern(cleanHost, pattern)) {
+        remoteFixCss = css;
+        break;
+      }
+    }
+  }
+
+  return {
+    hostname: cleanHost,
+    enabled: !!effectiveEnabled,
+    engine: effectiveEngine,
+    theme: effectiveTheme,
+    highContrast: !!settings.highContrast,
+    contrast: settings.contrast,
+    brightness: settings.brightness,
+    dimImages: !!settings.dimImages,
+    customTheme: settings.customThemes?.[effectiveTheme] || null,
+    customCss: (cleanHost && settings.customCss?.[cleanHost]) || '',
+    siteOverride,
+    shortcuts: settings.shortcuts,
+    readerSettings: settings.readerSettings,
+    remoteFixCss
+  };
+}
 
 /* ------------------------------------------------------------------ */
 /*  Badge helpers                                                      */
@@ -69,18 +128,31 @@ async function getActiveTab() {
 }
 
 /**
- * Broadcast a STATE_CHANGED message to every tab.
+ * Broadcast a domain-scoped STATE_CHANGED message to every tab.
  *
- * @param {object} settings - The full settings object.
+ * @param {object} settings - The full settings object (scoped per tab before sending).
  */
 async function broadcastToAllTabs(settings) {
   try {
-    const tabs = await chrome.tabs.query({});
-    const message = { type: MESSAGES.STATE_CHANGED, data: settings };
+    const [tabs, remoteCache] = await Promise.all([
+      chrome.tabs.query({}),
+      getRemoteFixesCache()
+    ]);
+
     for (const tab of tabs) {
-      if (tab.id) {
-        chrome.tabs.sendMessage(tab.id, message).catch(() => {/* tab may not have content script */});
+      if (!tab.id || !tab.url) continue;
+      let tabHost = '';
+      try {
+        tabHost = new URL(tab.url).hostname.toLowerCase();
+      } catch {
+        continue;
       }
+      if (!tabHost) continue;
+
+      const scopedConfig = buildScopedTabConfig(tabHost, settings, remoteCache);
+      chrome.tabs
+        .sendMessage(tab.id, { type: MESSAGES.STATE_CHANGED, data: scopedConfig })
+        .catch(() => {/* tab may not have content script */});
     }
   } catch (err) {
     console.warn('[DarkModeJutsu] broadcast failed:', err);
@@ -88,16 +160,37 @@ async function broadcastToAllTabs(settings) {
 }
 
 /**
- * Send a STATE_CHANGED message to a single tab.
+ * Send a domain-scoped STATE_CHANGED message to a single tab.
  *
  * @param {number} tabId   - Target tab id.
  * @param {object} settings - The full settings object.
+ * @param {string} [tabUrl] - Optional tab URL for hostname scoping.
  */
-async function sendStateToTab(tabId, settings) {
+async function sendStateToTab(tabId, settings, tabUrl = '') {
   try {
+    let tabHost = '';
+    if (tabUrl) {
+      try {
+        tabHost = new URL(tabUrl).hostname.toLowerCase();
+      } catch {
+        tabHost = '';
+      }
+    }
+    if (!tabHost) {
+      const tab = await chrome.tabs.get(tabId).catch(() => null);
+      if (tab?.url) {
+        try {
+          tabHost = new URL(tab.url).hostname.toLowerCase();
+        } catch {
+          tabHost = '';
+        }
+      }
+    }
+    const remoteCache = await getRemoteFixesCache();
+    const scopedConfig = buildScopedTabConfig(tabHost, settings, remoteCache);
     await chrome.tabs.sendMessage(tabId, {
       type: MESSAGES.STATE_CHANGED,
-      data: settings,
+      data: scopedConfig,
     });
   } catch {
     /* content script may not be injected yet — safe to ignore */
@@ -153,19 +246,31 @@ onMessage(async (message, sender) => {
   if (!message || typeof message !== 'object') return null;
   const { type, data } = message;
 
+  const auth = authorizeServiceWorkerAction(type, sender, data, chrome.runtime?.id);
+  if (!auth.authorized) {
+    return { error: auth.reason || 'Unauthorized action' };
+  }
+
   switch (type) {
-    /* ---- GET_STATE ---- */
+    /* ---- GET_STATE (Extension UI only) ---- */
     case MESSAGES.GET_STATE: {
       const settings = await getSettings();
       await updateBadge(settings.enabled);
       return settings;
     }
 
+    /* ---- GET_TAB_CONFIG (Domain-scoped config for requesting content script) ---- */
+    case MESSAGES.GET_TAB_CONFIG: {
+      const tabHost = getSenderHostname(sender);
+      const [settings, remoteCache] = await Promise.all([
+        getSettings(),
+        getRemoteFixesCache()
+      ]);
+      return buildScopedTabConfig(tabHost, settings, remoteCache);
+    }
+
     /* ---- SET_STATE (Extension UI only) ---- */
     case MESSAGES.SET_STATE: {
-      if (!isAuthorizedSender(sender, chrome.runtime.id, true)) {
-        return { error: 'Unauthorized sender' };
-      }
       const validation = validateAndSanitizeSettings(data);
       if (!validation.valid || !validation.sanitized) {
         return { error: 'Invalid settings payload' };
@@ -178,7 +283,7 @@ onMessage(async (message, sender) => {
       return merged;
     }
 
-    /* ---- TOGGLE ---- */
+    /* ---- TOGGLE (Extension UI only) ---- */
     case MESSAGES.TOGGLE: {
       const settings = await getSettings();
       settings.enabled = !settings.enabled;
@@ -187,7 +292,7 @@ onMessage(async (message, sender) => {
 
       const tab = await getActiveTab();
       if (tab?.id) {
-        await sendStateToTab(tab.id, settings);
+        await sendStateToTab(tab.id, settings, tab.url);
       }
       return settings;
     }
@@ -233,14 +338,14 @@ onMessage(async (message, sender) => {
       await setSiteOverride(hostname.trim().toLowerCase(), cleanOverride);
       const settings = await getSettings();
 
-      const tab = await getActiveTab();
+      const tab = sender?.tab?.id ? sender.tab : await getActiveTab();
       if (tab?.id) {
-        await sendStateToTab(tab.id, settings);
+        await sendStateToTab(tab.id, settings, tab.url);
       }
-      return settings;
+      return { success: true };
     }
 
-    /* ---- TOGGLE_READER_MODE ---- */
+    /* ---- TOGGLE_READER_MODE (Extension UI only) ---- */
     case MESSAGES.TOGGLE_READER_MODE: {
       const tab = await getActiveTab();
       if (tab?.id) {
@@ -249,16 +354,25 @@ onMessage(async (message, sender) => {
       return { readerMode: false };
     }
 
+    /* ---- UPDATE_READER_SETTINGS ---- */
+    case MESSAGES.UPDATE_READER_SETTINGS: {
+      const cleanReader = resolveReaderSettings(data?.readerSettings);
+      await saveSettings({ readerSettings: cleanReader });
+      return { readerSettings: cleanReader };
+    }
+
     /* ---- SAVE_CUSTOM_THEME (Extension UI only) ---- */
     case MESSAGES.SAVE_CUSTOM_THEME: {
-      if (!isAuthorizedSender(sender, chrome.runtime.id, true)) {
-        return { error: 'Unauthorized sender' };
-      }
       const { themeKey, themeData } = data || {};
-      if (!themeKey || typeof themeKey !== 'string' || !themeData || typeof themeData !== 'object') {
-        return { error: 'Invalid custom theme' };
+      if (!themeKey || typeof themeKey !== 'string' || !VALID_THEME_SET.has(themeKey)) {
+        return { error: 'Invalid custom theme key' };
       }
-      await saveCustomTheme(themeKey, themeData);
+      const validation = validateAndSanitizeSettings({ customThemes: { [themeKey]: themeData } });
+      const cleanTheme = validation.sanitized?.customThemes?.[themeKey];
+      if (!validation.valid || !cleanTheme) {
+        return { error: 'Invalid custom theme data' };
+      }
+      await saveCustomTheme(themeKey, cleanTheme);
       const settings = await getSettings();
       await broadcastToAllTabs(settings);
       return settings;
@@ -266,7 +380,7 @@ onMessage(async (message, sender) => {
 
     /* ---- REPORT_BROKEN_SITE ---- */
     case MESSAGES.REPORT_BROKEN_SITE: {
-      const hostname = data?.hostname;
+      const hostname = sender?.tab ? getSenderHostname(sender) : data?.hostname;
       if (!isValidHostname(hostname)) return { success: false };
       const details = typeof data?.details === 'string' ? data.details.slice(0, 500) : '';
       const settings = await getSettings();
@@ -278,9 +392,6 @@ onMessage(async (message, sender) => {
 
     /* ---- SYNC_SITE_FIXES (Extension UI only) ---- */
     case MESSAGES.SYNC_SITE_FIXES: {
-      if (!isAuthorizedSender(sender, chrome.runtime.id, true)) {
-        return { success: false, message: 'Unauthorized sender' };
-      }
       const result = await syncRemoteFixes({ force: !!data?.force });
       return result;
     }
@@ -445,6 +556,7 @@ chrome.alarms?.onAlarm.addListener((alarm) => {
 /* ------------------------------------------------------------------ */
 
 chrome.runtime.onInstalled.addListener(async (details) => {
+  await enforceTrustedStorageAccess();
   setupContextMenus();
   chrome.alarms?.create('dmj-schedule-check', { periodInMinutes: 1 });
   chrome.alarms?.create('dmj-fixes-sync', { periodInMinutes: 1440 });
@@ -461,6 +573,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
 // Sync badge and menus on service-worker startup
 (async () => {
   try {
+    await enforceTrustedStorageAccess();
     setupContextMenus();
     const settings = await getSettings();
     await updateBadge(settings.enabled);

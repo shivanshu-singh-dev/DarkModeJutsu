@@ -222,6 +222,7 @@ export function isEditableTarget(target) {
  */
 export function matchesShortcut(event, shortcutStr) {
   if (!event || !shortcutStr) return false;
+  if (event.isTrusted === false || event.repeat) return false;
   if (isEditableTarget(event.target)) return false;
 
   const normalizedTarget = normalizeShortcutString(shortcutStr);

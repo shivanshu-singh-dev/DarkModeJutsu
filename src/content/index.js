@@ -9,8 +9,6 @@
  */
 
 import { ENGINES, THEMES, MESSAGES, DEFAULTS } from '../shared/constants.js';
-import { getSettings, saveSettings, getSiteOverride, setSiteOverride, getCustomCss } from '../shared/storage.js';
-import { getRemoteFixesCache } from '../shared/remote-fixes.js';
 import { onMessage } from '../shared/messaging.js';
 import { matchesShortcut } from '../shared/shortcuts.js';
 import { getTheme } from './themes/index.js';
@@ -109,17 +107,14 @@ function activate(engineKey, themeKey) {
       return;
     }
 
-    const theme = getTheme(themeKey, activeSettings.customThemes, !!activeSettings.highContrast);
-    getRemoteFixesCache().then((cache) => {
-      engine.apply(theme, { remoteFixes: cache?.fixes || {} });
-    }).catch(() => {
-      engine.apply(theme);
-    });
+    const customThemesMap = activeSettings.customTheme ? { [themeKey]: activeSettings.customTheme } : null;
+    const theme = getTheme(themeKey, customThemesMap, !!activeSettings.highContrast);
+    engine.apply(theme, { remoteFixCss: activeSettings.remoteFixCss || null });
 
-    // Apply custom user CSS for this site if exists
-    getCustomCss(hostname).then((css) => {
-      if (css) applyCustomCSS(css);
-    });
+    // Apply custom user CSS for this site if provided in scoped config
+    if (activeSettings.customCss) {
+      applyCustomCSS(activeSettings.customCss);
+    }
 
     // Apply brightness, contrast adjustments, and dim images
     applyAdjustments(activeSettings.contrast, activeSettings.brightness, activeSettings.dimImages, engineKey);
@@ -176,20 +171,33 @@ function switchTheme(newThemeKey) {
 }
 
 /**
- * Initialises the content script: reads settings, applies overrides, starts engine.
+ * Applies a domain-scoped configuration snapshot received from the background worker.
+ * @param {object} config
+ */
+function applyScopedConfig(config) {
+  activeSettings = {
+    ...DEFAULTS,
+    ...(config || {}),
+    shortcuts: { ...DEFAULTS.shortcuts, ...(config?.shortcuts || {}) },
+    readerSettings: { ...DEFAULTS.readerSettings, ...(config?.readerSettings || {}) }
+  };
+
+  if (activeSettings.enabled) {
+    activate(activeSettings.engine || DEFAULTS.engine, activeSettings.theme || DEFAULTS.theme);
+  }
+}
+
+/**
+ * Initialises the content script by requesting only this tab's scoped config
+ * from the trusted background service worker.
  */
 async function init() {
   try {
-    activeSettings = await getSettings();
-    const siteOverride = await getSiteOverride(hostname);
-
-    // Site override takes precedence over global settings
-    const effectiveEngine = siteOverride?.engine ?? activeSettings.engine;
-    const effectiveTheme = siteOverride?.theme ?? activeSettings.theme;
-    const effectiveEnabled = siteOverride?.enabled ?? activeSettings.enabled;
-
-    if (effectiveEnabled) {
-      activate(effectiveEngine, effectiveTheme);
+    const scopedConfig = await chrome.runtime.sendMessage({ type: MESSAGES.GET_TAB_CONFIG });
+    if (scopedConfig && !scopedConfig.error) {
+      applyScopedConfig(scopedConfig);
+    } else if (DEFAULTS.enabled) {
+      applyScopedConfig(DEFAULTS);
     }
   } catch (err) {
     console.error('[DarkModeJutsu] Init failed:', err);
@@ -199,10 +207,14 @@ async function init() {
 // ── Message Listener ──────────────────────────────────────────────────────────
 
 function toggleReaderModeForPage() {
-  const theme = getTheme(currentThemeKey, activeSettings.customThemes, !!activeSettings.highContrast);
+  const customThemesMap = activeSettings.customTheme ? { [currentThemeKey]: activeSettings.customTheme } : null;
+  const theme = getTheme(currentThemeKey, customThemesMap, !!activeSettings.highContrast);
   return readerMode.toggle(theme, activeSettings.readerSettings, (nextReaderSettings) => {
     activeSettings.readerSettings = nextReaderSettings;
-    saveSettings({ readerSettings: nextReaderSettings });
+    chrome.runtime.sendMessage({
+      type: MESSAGES.UPDATE_READER_SETTINGS,
+      data: { readerSettings: nextReaderSettings }
+    }).catch(() => {});
   });
 }
 
@@ -247,7 +259,6 @@ onMessage((message, _sender) => {
     case MESSAGES.SET_SITE_OVERRIDE:
       return (async () => {
         const override = message.override || data?.override || {};
-        await setSiteOverride(hostname, override);
         deactivate();
         if (override.enabled !== false) {
           activate(
@@ -260,17 +271,15 @@ onMessage((message, _sender) => {
 
     case MESSAGES.STATE_CHANGED:
       return (async () => {
-        if (data?.shortcuts) {
-          activeSettings.shortcuts = { ...DEFAULTS.shortcuts, ...data.shortcuts };
-        }
-        if (data?.readerSettings) {
-          activeSettings.readerSettings = { ...DEFAULTS.readerSettings, ...data.readerSettings };
-          if (readerMode.isReaderModeActive()) {
-            readerMode.updateTypography(activeSettings.readerSettings);
-          }
-        }
         deactivate();
-        await init();
+        if (data && typeof data === 'object' && Object.prototype.hasOwnProperty.call(data, 'enabled')) {
+          applyScopedConfig(data);
+        } else {
+          await init();
+        }
+        if (readerMode.isReaderModeActive() && activeSettings.readerSettings) {
+          readerMode.updateTypography(activeSettings.readerSettings);
+        }
         return { success: true };
       })();
 
@@ -354,6 +363,7 @@ const ENGINE_CYCLE_ORDER = [
  */
 async function handleCustomShortcutKeydown(event) {
   try {
+    if (!event || !event.isTrusted || event.repeat) return;
     const shortcuts = activeSettings?.shortcuts;
     if (!shortcuts) return;
 
@@ -361,15 +371,21 @@ async function handleCustomShortcutKeydown(event) {
       event.preventDefault();
       event.stopPropagation();
       const nextEnabled = !isEnabled;
-      const existing = await getSiteOverride(hostname);
-      const override = { ...(existing || {}), enabled: nextEnabled };
-      await setSiteOverride(hostname, override);
-      deactivate();
-      if (nextEnabled) {
-        activate(
-          override.engine || currentEngineKey || activeSettings.engine || DEFAULTS.engine,
-          override.theme || currentThemeKey || activeSettings.theme || DEFAULTS.theme
-        );
+      const override = { ...(activeSettings.siteOverride || {}), enabled: nextEnabled };
+      activeSettings.siteOverride = override;
+      try {
+        await chrome.runtime.sendMessage({
+          type: MESSAGES.SET_SITE_OVERRIDE,
+          data: { hostname, override }
+        });
+      } catch {
+        deactivate();
+        if (nextEnabled) {
+          activate(
+            override.engine || currentEngineKey || activeSettings.engine || DEFAULTS.engine,
+            override.theme || currentThemeKey || activeSettings.theme || DEFAULTS.theme
+          );
+        }
       }
       showShortcutToast(`DarkModeJutsu: ${nextEnabled ? 'Enabled' : 'Disabled'} on ${hostname}`);
       return;
@@ -386,7 +402,7 @@ async function handleCustomShortcutKeydown(event) {
     if (matchesShortcut(event, shortcuts.cycleTheme)) {
       event.preventDefault();
       event.stopPropagation();
-      const available = activeSettings.customThemes?.custom
+      const available = (activeSettings.customTheme || currentThemeKey === THEMES.CUSTOM)
         ? [...THEME_CYCLE_ORDER, THEMES.CUSTOM]
         : THEME_CYCLE_ORDER;
       const idx = available.indexOf(currentThemeKey);

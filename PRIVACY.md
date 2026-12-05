@@ -2,51 +2,52 @@
 
 **Effective Date:** December 2026
 
-DarkModeJutsu is committed to user privacy. This extension operates **100% client-side** inside your browser and does **not** collect, transmit, sell, or monetize any personal data, browsing history, or website activity.
+DarkModeJutsu is committed to user privacy. Page analysis, dark-mode rendering, and theme adjustments happen **locally inside your browser**. DarkModeJutsu does **not** collect, track, sell, or transmit your browsing history, webpage contents, or personal data.
 
 ---
 
-## 1. Data Stored Locally
+## 1. Local Data Storage
 
-DarkModeJutsu uses `chrome.storage.local` solely to remember your preferences on your device:
+DarkModeJutsu stores your preferences locally in `chrome.storage.local` (restricted to trusted extension contexts):
 - Selected rendering engine, color theme, contrast/brightness adjustments, and accessibility settings
 - Per-website dark mode overrides and custom CSS rules you create
 - Custom theme palettes, Night Schedule times, and custom keyboard shortcut bindings
-- Cached community site CSS fixes (when enabled)
+- Cached community site CSS rules (only if you opt in to synchronization)
 
-None of this locally stored configuration is transmitted to external servers by DarkModeJutsu.
+None of your locally stored preferences or visited URLs are transmitted to external servers by DarkModeJutsu.
 
 ---
 
-## 2. Network Requests
+## 2. Optional Network Requests (Community Site Fixes)
 
-DarkModeJutsu makes **zero** analytics, telemetry, tracking, or advertising network requests.
+DarkModeJutsu includes **zero** analytics, telemetry, tracking pixels, or advertising SDKs.
 
-The only optional outbound network request made by the extension is **Community Site Fixes synchronization**:
-- **Endpoint:** `https://cdn.jsdelivr.net/gh/darkreader/darkreader@master/src/config/dark-sites.config`
-- **Purpose:** Fetches an open-source, community-maintained list of static CSS rules for popular websites.
-- **Data Sent:** A standard HTTPS `GET` request containing no user identifiers, cookies, URLs visited, or extension settings.
-- **Safety:** Downloaded rules are parsed strictly as static CSS text and passed through an automated CSS sanitizer (`css-sanitizer`) before local caching. No executable code is ever downloaded or run.
-- **User Control:** You can disable automatic synchronization at any time in **Settings > General Defaults > Community Site Fixes**.
+Community Site Fixes synchronization is **disabled by default (opt-in)** and requires you to grant the optional permission for `https://cdn.jsdelivr.net/*` in **Settings > General Defaults**:
+- **Endpoint:** `https://cdn.jsdelivr.net/gh/darkreader/darkreader@v4.9.103/src/config/dynamic-theme-fixes.config`
+- **Purpose:** Downloads static, community-maintained CSS rules for popular websites.
+- **Network Metadata:** When you enable or trigger synchronization, the jsDelivr CDN receives standard HTTPS request metadata (your IP address, user-agent, and request timestamp). No browsing history, cookies, or extension settings are sent by DarkModeJutsu.
+- **Safety:** Downloaded data is parsed strictly as static CSS rules, checked by our parser-based CSS sanitizer before storage and before injection, and size-capped via streaming download. No executable code is ever downloaded or run.
+- **Control:** You can disable automatic synchronization or revoke host permission at any time in Chrome extension settings.
 
 ---
 
 ## 3. Extension Permissions Justification
 
-- **`storage`**: Saves your preferences, custom themes, per-site overrides, and cached site CSS fixes locally.
-- **`activeTab`**: Allows the popup and context menu to read the active tab's hostname and apply or toggle dark mode when you interact with the extension.
+- **`storage`**: Persists your local preferences, themes, overrides, and optional cached CSS rules.
+- **`activeTab`**: Allows the popup and context menu to read the active tab's hostname and toggle dark mode when you interact with the extension.
 - **`contextMenus`**: Adds DarkModeJutsu quick actions (toggle site, Reader Mode, switch engine) to your right-click menu.
-- **`alarms`**: Schedules automatic Night Schedule checks and optional 24-hour community CSS fix updates without keeping a background page permanently resident in memory.
-- **Host access (`<all_urls>`)**: Required by the content script to apply dark mode styling at `document_start` before a page paints, preventing white flashes across websites you visit. No page content or URLs leave your browser.
+- **`alarms`**: Drives local Night Schedule checks and optional 24-hour community CSS updates without keeping a background page permanently resident in memory.
+- **Optional Host Permission (`https://cdn.jsdelivr.net/*`)**: Requested only if you opt in to downloading community CSS site fixes.
+- **Content Script (`<all_urls>`)**: Required solely to apply dark mode styling at `document_start` before a page paints, preventing white flashes. Content scripts receive only the minimal configuration scoped to the current tab's hostname.
 
 ---
 
 ## 4. Data Deletion
 
-Uninstalling DarkModeJutsu from Chrome immediately removes all locally stored extension data. You can also clear individual site overrides or custom CSS rules at any time via the extension's Options page.
+Uninstalling DarkModeJutsu from Chrome immediately deletes all locally stored extension data. You can also delete individual site rules or custom CSS entries at any time via the Options page.
 
 ---
 
-## 5. Contact
+## 5. Security & Contact
 
-For questions, security reports, or privacy inquiries, please open an issue in the project's GitHub repository.
+For privacy inquiries, open an issue in the GitHub repository. For security vulnerabilities, please follow the private reporting instructions in [SECURITY.md](SECURITY.md).

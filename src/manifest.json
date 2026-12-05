@@ -9,6 +9,9 @@
     "contextMenus",
     "alarms"
   ],
+  "optional_host_permissions": [
+    "https://cdn.jsdelivr.net/*"
+  ],
   "options_ui": {
     "page": "options/options.html",
     "open_in_tab": true

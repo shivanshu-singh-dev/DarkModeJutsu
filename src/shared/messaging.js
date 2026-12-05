@@ -32,14 +32,41 @@ export async function sendToTab(tabId, message) {
   }
 }
 
+import { MESSAGES } from './constants.js';
+
+/** Privileged actions allowed ONLY from verified extension UI pages (Popup / Options). */
+const EXTENSION_UI_ONLY_ACTIONS = new Set([
+  MESSAGES.GET_STATE,
+  MESSAGES.SET_STATE,
+  MESSAGES.TOGGLE,
+  MESSAGES.SAVE_CUSTOM_THEME,
+  MESSAGES.SYNC_SITE_FIXES,
+  MESSAGES.TOGGLE_READER_MODE
+]);
+
+/**
+ * Extracts the lowercase hostname from a Chrome MessageSender tab URL, or empty string.
+ * @param {object|null|undefined} sender
+ * @returns {string}
+ */
+export function getSenderHostname(sender) {
+  try {
+    const tabUrl = sender?.tab?.url;
+    if (!tabUrl || typeof tabUrl !== 'string') return '';
+    return new URL(tabUrl).hostname.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Verifies that an incoming runtime message originates from this extension.
  * Optionally enforces that the sender is a privileged extension page (Popup/Options)
- * rather than a web page content script tab.
+ * with a valid `chrome-extension://<id>/` URL, rather than a content script tab or missing URL.
  *
  * @param {object|null|undefined} sender - Chrome MessageSender.
  * @param {string} [runtimeId] - Expected chrome.runtime.id.
- * @param {boolean} [requireExtensionPage=false] - Reject messages from content script tabs.
+ * @param {boolean} [requireExtensionPage=false] - Require verified extension page origin.
  * @returns {boolean}
  */
 export function isAuthorizedSender(
@@ -51,14 +78,56 @@ export function isAuthorizedSender(
   if (runtimeId && sender.id !== runtimeId) return false;
 
   if (requireExtensionPage) {
-    // Content scripts always have sender.tab; Popup / Options pages do not (or have extension URL)
     if (sender.tab) return false;
-    if (runtimeId && typeof sender.url === 'string' && !sender.url.startsWith(`chrome-extension://${runtimeId}/`)) {
+    if (typeof sender.url !== 'string' || !sender.url) return false;
+    if (runtimeId && !sender.url.startsWith(`chrome-extension://${runtimeId}/`)) {
       return false;
     }
   }
 
   return true;
+}
+
+/**
+ * Enforces action-level authorization for background service worker messages.
+ *
+ * @param {string} type - Message type constant.
+ * @param {object} sender - Chrome MessageSender.
+ * @param {object} [data] - Message payload.
+ * @param {string} [runtimeId] - Expected chrome.runtime.id.
+ * @returns {{ authorized: boolean, reason?: string }}
+ */
+export function authorizeServiceWorkerAction(
+  type,
+  sender,
+  data = {},
+  runtimeId = (typeof chrome !== 'undefined' && chrome.runtime ? chrome.runtime.id : '')
+) {
+  if (!isAuthorizedSender(sender, runtimeId, false)) {
+    return { authorized: false, reason: 'Invalid extension sender ID' };
+  }
+
+  if (EXTENSION_UI_ONLY_ACTIONS.has(type)) {
+    if (!isAuthorizedSender(sender, runtimeId, true)) {
+      return { authorized: false, reason: `Action "${type}" requires extension UI origin` };
+    }
+    return { authorized: true };
+  }
+
+  if (type === MESSAGES.SET_SITE_OVERRIDE) {
+    if (sender.tab) {
+      const senderHost = getSenderHostname(sender);
+      const requestedHost = typeof data?.hostname === 'string' ? data.hostname.trim().toLowerCase() : '';
+      if (!senderHost || senderHost !== requestedHost) {
+        return { authorized: false, reason: 'Content script cannot override another domain' };
+      }
+    } else if (!isAuthorizedSender(sender, runtimeId, true)) {
+      return { authorized: false, reason: 'Untrusted non-tab sender' };
+    }
+    return { authorized: true };
+  }
+
+  return { authorized: true };
 }
 
 /**
