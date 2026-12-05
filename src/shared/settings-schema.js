@@ -41,8 +41,9 @@ export function isValidHostname(host) {
 }
 
 /**
- * Validates exact hostnames (`example.com`) as well as leading-wildcard
- * domain patterns (`*.example.com`, `*.abc.net.au`).
+ * Validates exact hostnames (`example.com`), leading-wildcard domain patterns
+ * (`*.example.com`, `*.abc.net.au`), and optional URL path suffixes
+ * (`bbc.com/news`, `apple.com/shop/*`).
  *
  * @param {string} pattern
  * @returns {boolean}
@@ -50,33 +51,136 @@ export function isValidHostname(host) {
 export function isValidDomainPattern(pattern) {
   if (typeof pattern !== 'string') return false;
   const normalized = pattern.trim().toLowerCase();
-  if (!normalized || normalized.length > 255) return false;
+  if (!normalized || normalized.length > 512) return false;
   if (FORBIDDEN_KEYS.has(normalized)) return false;
-  if (normalized.startsWith('*.')) {
-    const rest = normalized.slice(2);
+
+  const slashIdx = normalized.indexOf('/');
+  const hostPart = slashIdx === -1 ? normalized : normalized.slice(0, slashIdx);
+  const pathPart = slashIdx === -1 ? '' : normalized.slice(slashIdx + 1);
+
+  if (pathPart && (/[\s<>"'`\\]/.test(pathPart) || pathPart.includes('..'))) {
+    return false;
+  }
+
+  if (hostPart.startsWith('*.')) {
+    const rest = hostPart.slice(2);
     return rest.includes('.') && HOSTNAME_PATTERN.test(rest);
   }
-  return HOSTNAME_PATTERN.test(normalized);
+  return hostPart.includes('.') && HOSTNAME_PATTERN.test(hostPart);
 }
 
 /**
- * Matches a concrete page hostname against an exact domain or `*.domain` wildcard pattern.
+ * Extracts normalized lowercase hostname and pathname from a full URL, `host/path`, or bare hostname.
+ * @param {string} urlOrHost
+ * @returns {{ hostname: string, pathname: string, hasPath: boolean }}
+ */
+export function extractHostAndPath(urlOrHost) {
+  if (typeof urlOrHost !== 'string' || !urlOrHost.trim()) {
+    return { hostname: '', pathname: '', hasPath: false };
+  }
+  const trimmed = urlOrHost.trim();
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const u = new URL(trimmed);
+      return {
+        hostname: u.hostname.replace(/^www\./, '').toLowerCase(),
+        pathname: u.pathname || '/',
+        hasPath: true
+      };
+    } catch {
+      return { hostname: '', pathname: '', hasPath: false };
+    }
+  }
+
+  const slashIdx = trimmed.indexOf('/');
+  if (slashIdx !== -1) {
+    return {
+      hostname: trimmed.slice(0, slashIdx).replace(/^www\./, '').toLowerCase(),
+      pathname: '/' + trimmed.slice(slashIdx + 1),
+      hasPath: true
+    };
+  }
+
+  return {
+    hostname: trimmed.replace(/^www\./, '').toLowerCase(),
+    pathname: '',
+    hasPath: false
+  };
+}
+
+/**
+ * Matches a concrete page URL or hostname against an exact domain, `*.domain` wildcard,
+ * or domain+path pattern (`bbc.com/news`, `apple.com/shop/*`).
  *
- * @param {string} hostname
+ * @param {string} urlOrHostname
  * @param {string} pattern
  * @returns {boolean}
  */
-export function matchesDomainPattern(hostname, pattern) {
-  if (!hostname || !pattern) return false;
-  const cleanHost = hostname.replace(/^www\./, '').toLowerCase();
-  const cleanPattern = pattern.trim().toLowerCase().replace(/^www\./, '');
-  if (!cleanHost || !cleanPattern) return false;
+export function matchesDomainPattern(urlOrHostname, pattern) {
+  if (!urlOrHostname || !pattern) return false;
+  const { hostname, pathname, hasPath } = extractHostAndPath(urlOrHostname);
+  if (!hostname) return false;
 
-  if (cleanPattern.startsWith('*.')) {
-    const base = cleanPattern.slice(2);
-    return cleanHost === base || cleanHost.endsWith('.' + base);
+  const cleanPattern = pattern.trim().toLowerCase().replace(/^www\./, '');
+  const slashIdx = cleanPattern.indexOf('/');
+  const patternHost = slashIdx === -1 ? cleanPattern : cleanPattern.slice(0, slashIdx);
+  const patternPath = slashIdx === -1 ? '' : cleanPattern.slice(slashIdx + 1);
+
+  if (!patternHost) return false;
+
+  let hostMatched = false;
+  if (patternHost.startsWith('*.')) {
+    const base = patternHost.slice(2);
+    hostMatched = hostname === base || hostname.endsWith('.' + base);
+  } else {
+    hostMatched = hostname === patternHost || hostname.endsWith('.' + patternHost);
   }
-  return cleanHost === cleanPattern || cleanHost.endsWith('.' + cleanPattern);
+  if (!hostMatched) return false;
+
+  if (!patternPath) return true;
+  if (!hasPath) return false;
+
+  const actualPath = pathname.toLowerCase();
+  const normPatternPath = '/' + patternPath.replace(/^\/+/, '');
+
+  if (normPatternPath.endsWith('*')) {
+    const prefix = normPatternPath.slice(0, -1);
+    return actualPath.startsWith(prefix);
+  }
+  if (normPatternPath.endsWith('/')) {
+    const withoutTrailing = normPatternPath.slice(0, -1);
+    return actualPath === withoutTrailing || actualPath.startsWith(normPatternPath);
+  }
+  return actualPath === normPatternPath || actualPath.startsWith(normPatternPath + '/');
+}
+
+/**
+ * Finds the most specific matching CSS rule from a domain/path-keyed map.
+ * Prefers path-specific matches over domain-wide matches, and longer patterns over shorter ones.
+ *
+ * @param {string} urlOrHostname
+ * @param {Record<string, string>|null|undefined} fixesMap
+ * @returns {string|null}
+ */
+export function findMatchingFix(urlOrHostname, fixesMap) {
+  if (!urlOrHostname || !fixesMap || typeof fixesMap !== 'object') return null;
+
+  let bestCss = null;
+  let bestScore = -1;
+
+  for (const [pattern, css] of Object.entries(fixesMap)) {
+    if (typeof css !== 'string') continue;
+    if (!matchesDomainPattern(urlOrHostname, pattern)) continue;
+
+    const hasPath = pattern.includes('/');
+    const score = (hasPath ? 10000 : 0) + pattern.length;
+    if (score > bestScore) {
+      bestScore = score;
+      bestCss = css;
+    }
+  }
+
+  return bestCss;
 }
 
 /**

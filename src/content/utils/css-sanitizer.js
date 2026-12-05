@@ -10,6 +10,7 @@ const DANGEROUS_AT_RULES = new Set(['import', 'charset', 'namespace']);
 const DANGEROUS_PROPERTIES = new Set(['behavior', '-moz-binding']);
 const URL_FUNCTIONS = new Set(['url', 'image-set', '-webkit-image-set', 'src']);
 const DANGEROUS_PROTOCOLS = /(?:javascript|vbscript)\s*:/i;
+const MAX_CSS_NESTING_DEPTH = 32;
 
 /**
  * Removes control characters and decodes CSS backslash escape sequences
@@ -203,7 +204,11 @@ function validateImageSetArgs(innerArgs) {
  * @param {string} normalizedCss
  * @returns {{ safe: boolean, sanitized: string }}
  */
-function parseAndFilterCSS(normalizedCss) {
+function parseAndFilterCSS(normalizedCss, depth = 0) {
+  if (depth > MAX_CSS_NESTING_DEPTH) {
+    return { safe: false, sanitized: '/* [stripped unsafe rule] */' };
+  }
+
   let safe = true;
   let out = '';
   let i = 0;
@@ -290,7 +295,16 @@ function parseAndFilterCSS(normalizedCss) {
             }
           }
 
-          out += normalizedCss.slice(i, openParenEnd) + content + (endIndex <= len && normalizedCss[endIndex - 1] === ')' ? ')' : '');
+          // Recursively validate and sanitize nested functions (e.g. var(--x, url(...)), cross-fade(...), calc(...))
+          const inner = parseAndFilterCSS(content, depth + 1);
+          if (!inner.safe) {
+            safe = false;
+            out += '/* [stripped unsafe rule] */';
+            i = endIndex;
+            continue;
+          }
+
+          out += normalizedCss.slice(i, openParenEnd) + inner.sanitized + (endIndex <= len && normalizedCss[endIndex - 1] === ')' ? ')' : '');
           i = endIndex;
           continue;
         }

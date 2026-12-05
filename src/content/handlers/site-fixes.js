@@ -4,7 +4,7 @@
  * Used by the CSS Injection Engine and Hybrid Engine for pixel-perfect site rendering.
  */
 
-import { matchesDomainPattern } from '../../shared/settings-schema.js';
+import { findMatchingFix } from '../../shared/settings-schema.js';
 
 export const SITE_FIXES = {
   'google.com': `
@@ -170,23 +170,13 @@ export const SITE_FIXES = {
  * @param {Object<string, string>} [remoteFixes] - Optional remote fixes map from storage.
  * @returns {string|null}
  */
-export function getSiteFixCSS(hostname, remoteFixes = null) {
-  if (!hostname) return null;
+export function getSiteFixCSS(urlOrHostname, remoteFixes = null) {
+  if (!urlOrHostname) return null;
 
-  // 1. Check remote fixes cache first
-  if (remoteFixes && typeof remoteFixes === 'object') {
-    for (const [domain, css] of Object.entries(remoteFixes)) {
-      if (typeof css === 'string' && matchesDomainPattern(hostname, domain)) {
-        return css;
-      }
-    }
-  }
+  // 1. Check remote fixes cache first (prefers path-specific matches)
+  const remoteMatch = findMatchingFix(urlOrHostname, remoteFixes);
+  if (remoteMatch) return remoteMatch;
 
   // 2. Fall back to bundled fixes
-  for (const [domain, css] of Object.entries(SITE_FIXES)) {
-    if (matchesDomainPattern(hostname, domain)) {
-      return css;
-    }
-  }
-  return null;
+  return findMatchingFix(urlOrHostname, SITE_FIXES);
 }

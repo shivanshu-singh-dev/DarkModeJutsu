@@ -939,12 +939,60 @@ broken-only-domain.org
 `;
   const parsedConfig = parseCommunityConfig(sampleDarkReaderConfig);
   assert(Boolean(parsedConfig['*.abc.net.au']) && parsedConfig['*.abc.net.au'].includes('.logo-light'), 'Parses wildcard domain and INVERT selector block');
-  assert(Boolean(parsedConfig['example.com']) && parsedConfig['example.com'].includes('background: #111'), 'Parses CSS block cleanly while ignoring IGNORE INLINE STYLE');
+  assert(Boolean(parsedConfig['example.com/docs/*']) && parsedConfig['example.com/docs/*'].includes('background: #111'), 'Preserves URL path in parsed community config');
   assert(!('broken-only-domain.org' in parsedConfig), 'Skips blocks with no CSS/INVERT rules');
   assert(
     getSiteFixCSS('news.abc.net.au', parsedConfig)?.includes('.logo-light') === true,
     'getSiteFixCSS resolves wildcard remote fix for subdomain'
   );
+
+  // 10. Nested CSS function URL bypass regressions
+  const nestedVarUrl = '.dmj-audit { background-image: var(--dmj-unused-audit-token, url("https://attacker.example/pixel.png")); }';
+  assert(isSafeCSS(nestedVarUrl) === false, 'Rejects url() nested inside var() fallback');
+  assert(!sanitizeCSS(nestedVarUrl).includes('attacker.example') && !sanitizeCSS(nestedVarUrl).includes('url('), 'Strips nested url() inside var() fallback');
+
+  const deepNestedImageSet = '.x { background: var(--a, var(--b, image-set("https://evil.example/track.png" 1x))); }';
+  assert(isSafeCSS(deepNestedImageSet) === false, 'Rejects deeply nested image-set() inside var()');
+  assert(!sanitizeCSS(deepNestedImageSet).includes('evil.example'), 'Strips deeply nested image-set() inside var()');
+
+  const crossFadeUrl = '.x { background: cross-fade(url("https://evil.example/a.png"), url("https://evil.example/b.png"), 50%); }';
+  assert(isSafeCSS(crossFadeUrl) === false, 'Rejects url() nested inside cross-fade()');
+  assert(!sanitizeCSS(crossFadeUrl).includes('evil.example'), 'Strips url() inside cross-fade()');
+
+  assert(isSafeCSS('.ok { color: var(--dmj-text, #ffffff); background: rgb(var(--r, 10), 20, 30); }') === true, 'Allows safe nested var() color fallbacks');
+  assert(
+    isSafeCSS('.ok { background-image: var(--dmj-bg-img, url("data:image/png;base64,iVBORw0KGgo=")); }') === true,
+    'Allows safe raster data URI nested inside var()'
+  );
+
+  // 11. Path-specific community rule matching & specificity
+  const pathConfig = parseCommunityConfig(`
+bbc.com/news
+CSS
+body { background: #101010; }
+================================
+apple.com/shop/*
+CSS
+.shop { color: #eee; }
+================================
+apple.com/leadership/
+CSS
+.leader { color: #ddd; }
+`);
+  assert(getSiteFixCSS('https://www.bbc.com/news', pathConfig)?.includes('#101010') === true, 'Matches exact path rule bbc.com/news');
+  assert(getSiteFixCSS('https://www.bbc.com/news/uk-123', pathConfig)?.includes('#101010') === true, 'Matches subpath under bbc.com/news');
+  assert(getSiteFixCSS('https://www.bbc.com/sport', pathConfig) === null, 'Does NOT apply bbc.com/news rule to /sport');
+  assert(getSiteFixCSS('https://www.bbc.com/newsletter', pathConfig) === null, 'Does NOT apply bbc.com/news rule to /newsletter');
+  assert(getSiteFixCSS('https://www.apple.com/shop/buy-mac', pathConfig)?.includes('.shop') === true, 'Matches wildcard path rule apple.com/shop/*');
+  assert(getSiteFixCSS('https://www.apple.com/iphone', pathConfig) === null, 'Does NOT apply apple.com/shop/* to /iphone');
+  assert(getSiteFixCSS('https://www.apple.com/leadership/tim-cook', pathConfig)?.includes('.leader') === true, 'Matches trailing-slash path rule apple.com/leadership/');
+
+  const mixedSpecificity = {
+    'bbc.com': 'body { background: #000; }',
+    'bbc.com/news': 'body { background: #222; }'
+  };
+  assert(getSiteFixCSS('https://www.bbc.com/news/world', mixedSpecificity)?.includes('#222') === true, 'Prefers path-specific rule over domain-wide rule');
+  assert(getSiteFixCSS('https://www.bbc.com/sport', mixedSpecificity)?.includes('#000') === true, 'Falls back to domain-wide rule for unrelated paths');
 });
 
 // ── Async Remote Sync Cache Preservation Test ─────────────────────────────────

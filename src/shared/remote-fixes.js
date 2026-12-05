@@ -8,7 +8,7 @@
 
 import { sanitizeCSS } from '../content/utils/css-sanitizer.js';
 import { getSettings } from './storage.js';
-import { isValidDomainPattern, matchesDomainPattern } from './settings-schema.js';
+import { isValidDomainPattern, findMatchingFix } from './settings-schema.js';
 
 const STORAGE_KEY = 'remoteSiteFixes';
 const SYNC_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -83,18 +83,11 @@ export async function getRemoteFixesCache() {
  * @param {string} hostname
  * @returns {Promise<string|null>}
  */
-export async function getRemoteFix(hostname) {
+export async function getRemoteFix(urlOrHostname) {
   try {
-    if (!hostname) return null;
+    if (!urlOrHostname) return null;
     const cache = await getRemoteFixesCache();
-    const fixes = cache.fixes || {};
-
-    for (const [domain, css] of Object.entries(fixes)) {
-      if (typeof css === 'string' && matchesDomainPattern(hostname, domain)) {
-        return css;
-      }
-    }
-    return null;
+    return findMatchingFix(urlOrHostname, cache.fixes);
   } catch {
     return null;
   }
@@ -299,10 +292,10 @@ export function parseCommunityConfig(text) {
         const parts = trimmed.split(/[\s,]+/);
         for (const part of parts) {
           if (!part) continue;
-          // Strip optional path pattern (e.g. `example.com/docs/*` -> `example.com`)
-          const domainPart = part.split('/')[0].toLowerCase();
-          if (domainPart.includes('.') && isValidDomainPattern(domainPart) && domains.length < MAX_DOMAINS_PER_BLOCK) {
-            domains.push(domainPart);
+          // Preserve domain + optional URL path pattern (e.g. `bbc.com/news`, `apple.com/shop/*`)
+          const pattern = part.toLowerCase();
+          if (pattern.includes('.') && isValidDomainPattern(pattern) && domains.length < MAX_DOMAINS_PER_BLOCK) {
+            domains.push(pattern);
           }
         }
       } else if (currentSection === 'INVERT') {

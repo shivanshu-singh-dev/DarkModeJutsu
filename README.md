@@ -11,7 +11,7 @@ Advanced Manifest V3 Chrome extension providing multiple dark mode rendering eng
 - **Smart Inversion**: Luminance-aware WCAG color remapping with surface depth alternation for visual hierarchy.
 - **CSS Injection**: Curated site fixes for high-traffic domains (Google, YouTube, GitHub, Wikipedia, Reddit, StackOverflow, Hacker News, DuckDuckGo) combined with structural dark fallbacks.
 - **Element-Level**: Direct inline style enforcement with batch mutation tracking and Shadow DOM traversal.
-- **Hybrid (Default)**: Progressive enhancement pipeline featuring zero-white-flash startup, automated DOM enhancement, and native `prefers-color-scheme` deferral.
+- **Hybrid (Default)**: Progressive enhancement pipeline that injects at `document_start` to minimize white flash, runs automated DOM enhancement, and defers to native `prefers-color-scheme` support.
 
 ### Theme Palettes
 - **Midnight**: `#0a0a0a` deep black (optimized for OLED/AMOLED displays).
@@ -81,7 +81,7 @@ Advanced Manifest V3 Chrome extension providing multiple dark mode rendering eng
 ```bash
 npm test
 ```
-Runs 261 assertions validating color math, WCAG luminance and AAA contrast calculations, element classification, engine registration, theme presets, Reading Mode typography and root DOM sanitization, parser-based CSS sanitization (`url()`, `image-set()`, escapes, comments), action-level message authorization, synthetic keyboard event rejection, Dark Reader rule parsing and wildcard matching, constructable stylesheet adoption, PDF viewer canvas shader recoloring, keyboard shortcut parsing, LRU style caching, read-then-write batching, virtual viewport batching, settings schema validation, error boundaries, and performance budgets.
+Runs 278 assertions validating color math, WCAG luminance and AAA contrast calculations, element classification, engine registration, theme presets, Reading Mode typography and root DOM sanitization, recursive CSS sanitization (`url()`, `image-set()`, nested `var()`/`cross-fade()` fallbacks, escapes, comments), action-level message authorization, synthetic keyboard event rejection, Dark Reader rule parsing with wildcard/path matching, constructable stylesheet adoption, PDF viewer canvas shader recoloring, keyboard shortcut parsing, LRU style caching, read-then-write batching, virtual viewport batching, settings schema validation, error boundaries, and performance budgets.
 
 ### Manifest and Bundle Verification
 ```bash

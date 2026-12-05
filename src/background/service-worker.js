@@ -18,7 +18,7 @@ import {
 } from '../shared/storage.js';
 import { syncRemoteFixes, getRemoteFixesCache } from '../shared/remote-fixes.js';
 import { onMessage, authorizeServiceWorkerAction, getSenderHostname } from '../shared/messaging.js';
-import { validateAndSanitizeSettings, isValidHostname, matchesDomainPattern } from '../shared/settings-schema.js';
+import { validateAndSanitizeSettings, isValidHostname, extractHostAndPath, findMatchingFix } from '../shared/settings-schema.js';
 import { resolveReaderSettings } from '../content/handlers/reader-mode.js';
 
 const VALID_ENGINE_SET = new Set(Object.values(ENGINES));
@@ -47,22 +47,16 @@ async function enforceTrustedStorageAccess() {
  * @param {object} [remoteCache]
  * @returns {object}
  */
-function buildScopedTabConfig(hostname, settings, remoteCache) {
-  const cleanHost = typeof hostname === 'string' ? hostname.trim().toLowerCase() : '';
+function buildScopedTabConfig(tabUrlOrHost, settings, remoteCache) {
+  const { hostname: cleanHost } = extractHostAndPath(tabUrlOrHost);
   const siteOverride = cleanHost && settings.siteOverrides?.[cleanHost] ? settings.siteOverrides[cleanHost] : null;
   const effectiveTheme = siteOverride?.theme ?? settings.theme;
   const effectiveEngine = siteOverride?.engine ?? settings.engine;
   const effectiveEnabled = siteOverride?.enabled ?? settings.enabled;
 
-  let remoteFixCss = null;
-  if (cleanHost && remoteCache?.fixes && typeof remoteCache.fixes === 'object') {
-    for (const [pattern, css] of Object.entries(remoteCache.fixes)) {
-      if (typeof css === 'string' && matchesDomainPattern(cleanHost, pattern)) {
-        remoteFixCss = css;
-        break;
-      }
-    }
-  }
+  const remoteFixCss = tabUrlOrHost && remoteCache?.fixes
+    ? findMatchingFix(tabUrlOrHost, remoteCache.fixes)
+    : null;
 
   return {
     hostname: cleanHost,
@@ -149,7 +143,7 @@ async function broadcastToAllTabs(settings) {
       }
       if (!tabHost) continue;
 
-      const scopedConfig = buildScopedTabConfig(tabHost, settings, remoteCache);
+      const scopedConfig = buildScopedTabConfig(tab.url, settings, remoteCache);
       chrome.tabs
         .sendMessage(tab.id, { type: MESSAGES.STATE_CHANGED, data: scopedConfig })
         .catch(() => {/* tab may not have content script */});
@@ -168,26 +162,13 @@ async function broadcastToAllTabs(settings) {
  */
 async function sendStateToTab(tabId, settings, tabUrl = '') {
   try {
-    let tabHost = '';
-    if (tabUrl) {
-      try {
-        tabHost = new URL(tabUrl).hostname.toLowerCase();
-      } catch {
-        tabHost = '';
-      }
-    }
-    if (!tabHost) {
+    let resolvedUrl = tabUrl;
+    if (!resolvedUrl) {
       const tab = await chrome.tabs.get(tabId).catch(() => null);
-      if (tab?.url) {
-        try {
-          tabHost = new URL(tab.url).hostname.toLowerCase();
-        } catch {
-          tabHost = '';
-        }
-      }
+      resolvedUrl = tab?.url || '';
     }
     const remoteCache = await getRemoteFixesCache();
-    const scopedConfig = buildScopedTabConfig(tabHost, settings, remoteCache);
+    const scopedConfig = buildScopedTabConfig(resolvedUrl, settings, remoteCache);
     await chrome.tabs.sendMessage(tabId, {
       type: MESSAGES.STATE_CHANGED,
       data: scopedConfig,
@@ -261,12 +242,12 @@ onMessage(async (message, sender) => {
 
     /* ---- GET_TAB_CONFIG (Domain-scoped config for requesting content script) ---- */
     case MESSAGES.GET_TAB_CONFIG: {
-      const tabHost = getSenderHostname(sender);
+      const tabTarget = sender?.tab?.url || getSenderHostname(sender);
       const [settings, remoteCache] = await Promise.all([
         getSettings(),
         getRemoteFixesCache()
       ]);
-      return buildScopedTabConfig(tabHost, settings, remoteCache);
+      return buildScopedTabConfig(tabTarget, settings, remoteCache);
     }
 
     /* ---- SET_STATE (Extension UI only) ---- */

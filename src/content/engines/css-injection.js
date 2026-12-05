@@ -74,8 +74,8 @@ export function apply(theme, options = {}) {
     formsHandler.applyGlobalFormStyles(theme);
     injectAdoptedDarkSheet(document, theme);
 
-    const hostname = location.hostname;
-    const curatedCSS = options.remoteFixCss || getSiteFixCSS(hostname, options.remoteFixes);
+    const pageTarget = typeof location !== 'undefined' && location.href ? location.href : location.hostname;
+    const curatedCSS = options.remoteFixCss || getSiteFixCSS(pageTarget, options.remoteFixes);
     const rawCss = curatedCSS ? curatedCSS : generateGenericDarkCSS(theme);
     const cssToInject = sanitizeCSS(rawCss);
 
