@@ -23,18 +23,23 @@ export function normalizeCSSInput(raw) {
   if (!raw || typeof raw !== 'string') return '';
 
   // Remove control chars (preserve tab \x09, LF \x0A, CR \x0D)
-  const cleaned = raw.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
+  const cleaned = raw
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+    .replace(/<\/style/gi, '/* [stripped unsafe tag] */');
 
-  // Decode CSS hex escapes (\1 to 6 hex digits + optional single whitespace)
-  // and single-char escapes (\x)
-  return cleaned.replace(/\\([0-9a-fA-F]{1,6})\s?|\\([^\r\n\f0-9a-fA-F])/g, (_m, hex, ch) => {
-    if (hex) {
-      const code = parseInt(hex, 16);
-      if (!Number.isFinite(code) || code <= 0 || code > 0x10ffff) return '';
-      return String.fromCodePoint(code);
+  // Decode CSS hex escapes (\1 to 6 hex digits + optional single whitespace),
+  // CSS newline continuations (\[newline]), and single-char escapes (\x)
+  return cleaned.replace(
+    /\\([0-9a-fA-F]{1,6})\s?|\\(?:\r?\n|\r|\f)|\\([^\r\n\f0-9a-fA-F])/g,
+    (_m, hex, ch) => {
+      if (hex) {
+        const code = parseInt(hex, 16);
+        if (!Number.isFinite(code) || code <= 0 || code > 0x10ffff) return '';
+        return String.fromCodePoint(code);
+      }
+      return ch || '';
     }
-    return ch || '';
-  });
+  );
 }
 
 /**

@@ -205,7 +205,8 @@ const READER_ALLOWED_ATTRS = new Set([
   'href', 'src', 'alt', 'title', 'colspan', 'rowspan', 'width', 'height'
 ]);
 
-const UNSAFE_READER_URI = /^\s*(?:javascript|vbscript|data\s*:\s*(?:text\/html|image\/svg\+xml))/i;
+const UNSAFE_READER_URI = /^\s*(?:javascript|vbscript|file|chrome|chrome-extension|data\s*:)/i;
+const SAFE_IMG_DATA_URI = /^\s*data:image\/(?:png|jpe?g|gif|webp|avif)\s*(?:;|,)/i;
 
 /**
  * Sanitizes a single element's attributes against an explicit allowlist.
@@ -213,6 +214,8 @@ const UNSAFE_READER_URI = /^\s*(?:javascript|vbscript|data\s*:\s*(?:text\/html|i
  */
 function sanitizeElementAttributes(el) {
   if (!el || !el.attributes) return;
+  const tag = el.tagName ? el.tagName.toUpperCase() : '';
+
   for (let j = el.attributes.length - 1; j >= 0; j--) {
     const attrName = el.attributes[j].name;
     const lowerName = attrName.toLowerCase();
@@ -222,12 +225,21 @@ function sanitizeElementAttributes(el) {
       continue;
     }
 
-    if (lowerName === 'href' || lowerName === 'src') {
+    if (lowerName === 'href') {
       const val = el.getAttribute(attrName) || '';
       if (UNSAFE_READER_URI.test(val)) {
         el.removeAttribute(attrName);
       }
+    } else if (lowerName === 'src') {
+      const val = el.getAttribute(attrName) || '';
+      if (UNSAFE_READER_URI.test(val) && !SAFE_IMG_DATA_URI.test(val)) {
+        el.removeAttribute(attrName);
+      }
     }
+  }
+
+  if (tag === 'A' && typeof el.setAttribute === 'function') {
+    el.setAttribute('rel', 'noopener noreferrer');
   }
 }
 

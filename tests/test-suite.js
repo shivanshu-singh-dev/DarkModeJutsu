@@ -887,19 +887,24 @@ testSection('Security Audit & Hardening Regressions', () => {
   const makeMockNode = (tagName, attrs = {}, children = []) => {
     const attrMap = { ...attrs };
     let removed = false;
-    return {
+    const mockEl = {
       tagName,
       attributes: Object.keys(attrMap).map((name) => ({ name })),
       getAttribute: (n) => attrMap[n],
+      setAttribute: (n, v) => {
+        attrMap[n] = v;
+        mockEl.attributes = Object.keys(attrMap).map((name) => ({ name }));
+      },
       removeAttribute: (n) => {
         delete attrMap[n];
-        node.attributes = Object.keys(attrMap).map((name) => ({ name }));
+        mockEl.attributes = Object.keys(attrMap).map((name) => ({ name }));
       },
       remove: () => { removed = true; },
       _isRemoved: () => removed,
       _attrs: attrMap,
       querySelectorAll: () => children
     };
+    return mockEl;
   };
   const node = makeMockNode('IMG', { src: 'photo.png', onerror: 'alert(1)', srcset: 'evil.png 2x', alt: 'Photo' });
   const sanitizedImg = sanitizeReaderElement(node);
@@ -910,6 +915,10 @@ testSection('Security Audit & Hardening Regressions', () => {
   const badLink = makeMockNode('A', { href: 'javascript:alert(1)', onclick: 'steal()' });
   sanitizeReaderElement(badLink);
   assert(!('href' in badLink._attrs) && !('onclick' in badLink._attrs), 'Strips javascript: href and onclick on root <a>');
+  assert(badLink._attrs.rel === 'noopener noreferrer', 'Adds rel="noopener noreferrer" to Reader Mode links');
+  const dataDownloadLink = makeMockNode('A', { href: 'data:text/html,<script>alert(1)</script>' });
+  sanitizeReaderElement(dataDownloadLink);
+  assert(!('href' in dataDownloadLink._attrs), 'Strips data: URI from <a href>');
   const scriptNode = makeMockNode('SCRIPT', {});
   assert(sanitizeReaderElement(scriptNode) === null && scriptNode._isRemoved(), 'Rejects disallowed root <script> element');
 
@@ -993,6 +1002,11 @@ CSS
   };
   assert(getSiteFixCSS('https://www.bbc.com/news/world', mixedSpecificity)?.includes('#222') === true, 'Prefers path-specific rule over domain-wide rule');
   assert(getSiteFixCSS('https://www.bbc.com/sport', mixedSpecificity)?.includes('#000') === true, 'Falls back to domain-wide rule for unrelated paths');
+
+  // 12. CSS newline continuation & </style> tag stripping
+  const lineContUrl = 'div { background-image: url("https://evil\\\n.example/x.png"); }';
+  assert(isSafeCSS(lineContUrl) === false, 'Rejects URL split with CSS backslash newline continuation');
+  assert(!sanitizeCSS('div { color: #fff; }</style><script>alert(1)</script>').toLowerCase().includes('</style'), 'Strips </style closing tag sequence');
 });
 
 // ── Async Remote Sync Cache Preservation Test ─────────────────────────────────

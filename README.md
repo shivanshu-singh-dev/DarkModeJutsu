@@ -81,7 +81,7 @@ Advanced Manifest V3 Chrome extension providing multiple dark mode rendering eng
 ```bash
 npm test
 ```
-Runs 278 assertions validating color math, WCAG luminance and AAA contrast calculations, element classification, engine registration, theme presets, Reading Mode typography and root DOM sanitization, recursive CSS sanitization (`url()`, `image-set()`, nested `var()`/`cross-fade()` fallbacks, escapes, comments), action-level message authorization, synthetic keyboard event rejection, Dark Reader rule parsing with wildcard/path matching, constructable stylesheet adoption, PDF viewer canvas shader recoloring, keyboard shortcut parsing, LRU style caching, read-then-write batching, virtual viewport batching, settings schema validation, error boundaries, and performance budgets.
+Runs 282 assertions validating color math, WCAG luminance and AAA contrast calculations, element classification, engine registration, theme presets, Reading Mode typography and root DOM sanitization, recursive CSS sanitization (`url()`, `image-set()`, nested `var()`/`cross-fade()` fallbacks, escapes, comments), action-level message authorization, synthetic keyboard event rejection, Dark Reader rule parsing with wildcard/path matching, constructable stylesheet adoption, PDF viewer canvas shader recoloring, keyboard shortcut parsing, LRU style caching, read-then-write batching, virtual viewport batching, settings schema validation, error boundaries, and performance budgets.
 
 ### Manifest and Bundle Verification
 ```bash

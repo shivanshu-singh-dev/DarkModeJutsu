@@ -461,11 +461,14 @@ chrome.contextMenus?.onClicked.addListener(async (info, tab) => {
     const hostname = url.hostname;
 
     if (info.menuItemId === 'dmj-toggle-site') {
+      if (!isValidHostname(hostname)) return;
       const override = await getSiteOverride(hostname);
       const isEnabledCurrently = override?.enabled !== false;
       await setSiteOverride(hostname, { enabled: !isEnabledCurrently });
       const settings = await getSettings();
-      await broadcastToAllTabs(settings);
+      if (tab.id) {
+        await sendStateToTab(tab.id, settings, tab.url);
+      }
     } else if (info.menuItemId === 'dmj-reader-mode') {
       if (tab.id) {
         chrome.tabs.sendMessage(tab.id, { type: MESSAGES.TOGGLE_READER_MODE }).catch(() => {});
